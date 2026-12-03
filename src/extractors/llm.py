@@ -13,10 +13,56 @@ from pathlib import Path
 
 import httpx
 
-from schema import FIELDS, INVOICE_SCHEMA, parse_invoice
+from schema import FIELDS, INVOICE_SCHEMA
+from validator import parse_and_validate_json
 
 _here = Path(__file__).resolve()
 ROOT = _here.parents[2] if len(_here.parents) > 2 else _here.parent  # trên Colab file nằm ở /content
+
+
+class ConfigurationError(RuntimeError):
+    """Lỗi cấu hình môi trường / API key trong .env."""
+
+
+def _is_placeholder(val):
+    low = val.strip().lower()
+    return (
+        not low
+        or low in ("sk-...", "changeme", "none", "null")
+        or low.startswith("your_")
+        or low.startswith("sk-your")
+        or "..." in low
+    )
+
+
+def _env(name):
+    val = os.environ.get(name)
+    if val is not None:
+        val = val.strip().strip('"').strip("'")
+        if not _is_placeholder(val):
+            return val
+        raise ConfigurationError(f"Biến môi trường {name} đang để giá trị mẫu/rỗng. Hãy cập nhật key thật.")
+
+    env_path = ROOT / ".env"
+    if not env_path.exists():
+        raise ConfigurationError(
+            f"Không tìm thấy file {env_path}. Hãy sao chép .env.example thành .env và điền {name}."
+        )
+
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        if k.strip() == name:
+            cleaned = v.strip().strip('"').strip("'")
+            if _is_placeholder(cleaned):
+                raise ConfigurationError(
+                    f"Key {name} trong .env đang là placeholder/rỗng. Hãy điền API key hợp lệ."
+                )
+            return cleaned
+
+    raise ConfigurationError(f"Thiếu {name} trong file {env_path}.")
 
 SYSTEM_PROMPT = """You are an information extraction system for retail receipts (English or Vietnamese).
 Given the OCR text of ONE receipt, return a JSON object with exactly these keys:
@@ -33,12 +79,48 @@ def build_user_prompt(text):
 
 
 # ------------------------------------------------------------------ few-shot
-def load_fewshot(dataset, k=2, seed=0):
-    """Lấy k ví dụ cố định từ tập train của cùng dataset (đủ 4 trường, text không quá dài)."""
-    path = ROOT / "data" / "processed" / f"{dataset}.jsonl"
-    docs = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines()]
-    pool = [d for d in docs if d["split"] == "train" and all(d["gold"].get(f) for f in FIELDS)
-            and len(d["text"]) < 1200]
+def load_fewshot(dataset, k=2, seed=0, lang=None):
+    """Lấy k ví dụ cố định từ tập train của cùng dataset (đủ 4 trường, text không quá dài).
+
+    Nếu dataset == 'custom', tự động chọn tập ví dụ theo lang ('vi' -> mcocr, 'en' -> sroie).
+    Fallback đọc từ invoices.db nếu thiếu file .jsonl.
+    """
+    ds = dataset
+    if ds == "custom":
+        ds = "mcocr" if lang == "vi" else "sroie"
+
+    path = ROOT / "data" / "processed" / f"{ds}.jsonl"
+    pool = []
+    if path.exists():
+        docs = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+        pool = [
+            d for d in docs
+            if d["split"] == "train" and all(d["gold"].get(f) for f in FIELDS) and len(d["text"]) < 1200
+        ]
+    else:
+        from db import connect
+        con = connect()
+        rows = con.execute(
+            """SELECT d.raw_text, g.seller, g.address, g.date, g.total
+               FROM documents d JOIN gold g ON g.doc_id = d.id
+               WHERE d.dataset = ? AND d.split = 'train'
+                 AND length(d.raw_text) < 1200
+                 AND g.seller IS NOT NULL AND g.address IS NOT NULL
+                 AND g.date IS NOT NULL AND g.total IS NOT NULL
+               ORDER BY d.id""",
+            (ds,),
+        ).fetchall()
+        pool = [
+            {
+                "text": r["raw_text"],
+                "gold": {f: r[f] for f in FIELDS},
+            }
+            for r in rows
+        ]
+        con.close()
+
+    if len(pool) < k:
+        return pool
     return random.Random(seed).sample(pool, k)
 
 
@@ -57,13 +139,7 @@ GEMINI_MIN_GAP = float(os.environ.get("GEMINI_MIN_GAP", "4"))  # giây giữa 2 
 
 
 def _api_key():
-    key = os.environ.get("GEMINI_API_KEY")
-    if not key:
-        env = ROOT / ".env"
-        for line in env.read_text(encoding="utf-8").splitlines():
-            if line.startswith("GEMINI_API_KEY="):
-                key = line.split("=", 1)[1].strip()
-    return key
+    return _env("GEMINI_API_KEY")
 
 
 def gemini_extract(text, model="gemini-3.5-flash", fewshot=None, max_retries=6):
@@ -112,9 +188,9 @@ def gemini_extract(text, model="gemini-3.5-flash", fewshot=None, max_retries=6):
                 "model_version": data.get("modelVersion", model),
             }
         raw = "".join(p.get("text", "") for p in data["candidates"][0]["content"].get("parts", []))
-        fields, valid = parse_invoice(raw)
+        fields, valid, schema_err = parse_and_validate_json(raw)
         return {
-            "fields": fields, "valid_json": valid, "raw_output": raw,
+            "fields": fields, "valid_json": valid, "schema_error": schema_err, "raw_output": raw,
             "latency_ms": int((time.perf_counter() - t0) * 1000),
             "tokens_in": usage.get("promptTokenCount"),
             "tokens_out": (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0),
@@ -125,14 +201,6 @@ def gemini_extract(text, model="gemini-3.5-flash", fewshot=None, max_retries=6):
 
 # ------------------------------------------------------------------ Groq (API, OpenAI-compatible)
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-
-
-def _env(name):
-    if os.environ.get(name):
-        return os.environ[name]
-    for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
-        if line.startswith(name + "="):
-            return line.split("=", 1)[1].strip().strip('"')
 
 
 def _parse_reset(s):
@@ -187,10 +255,10 @@ def groq_extract(text, model="openai/gpt-oss-120b", fewshot=None, max_retries=8)
             time.sleep(min(60, (_parse_reset(r.headers.get("x-ratelimit-reset-tokens")) or 5) + 0.5))
         data = r.json()
         raw = data["choices"][0]["message"].get("content") or ""
-        fields, valid = parse_invoice(raw)
+        fields, valid, schema_err = parse_and_validate_json(raw)
         usage = data.get("usage", {})
         return {
-            "fields": fields, "valid_json": valid, "raw_output": raw,
+            "fields": fields, "valid_json": valid, "schema_error": schema_err, "raw_output": raw,
             "latency_ms": int(usage.get("total_time", 0) * 1000) or int((time.perf_counter() - t0) * 1000),
             "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens"),
             "model_version": data.get("model", model),
@@ -202,9 +270,9 @@ def groq_extract(text, model="openai/gpt-oss-120b", fewshot=None, max_retries=8)
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 
 
-def deepseek_extract(text, model="deepseek-chat", fewshot=None, max_retries=6):
+def deepseek_extract(text, model="deepseek-chat", fewshot=None, max_retries=6, timeout_s=180):
     """DeepSeek chỉ hỗ trợ JSON mode (json_object), không ép theo schema như Groq/Ollama,
-    nên prompt phải mô tả rõ các khoá; parse_invoice() kiểm tra lại đầu ra."""
+    nên prompt phải mô tả rõ các khoá; parse_and_validate_json() kiểm tra lại đầu ra."""
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for role, msg in fewshot_messages(fewshot or []):
         messages.append({"role": role, "content": msg})
@@ -217,7 +285,7 @@ def deepseek_extract(text, model="deepseek-chat", fewshot=None, max_retries=6):
     t0 = time.perf_counter()
     for attempt in range(max_retries):
         try:
-            r = httpx.post(DEEPSEEK_URL, json=body, headers=headers, timeout=180)
+            r = httpx.post(DEEPSEEK_URL, json=body, headers=headers, timeout=timeout_s)
         except httpx.TransportError as e:
             wait = min(60, 5 * 2 ** attempt)
             print(f"    DeepSeek lỗi mạng ({type(e).__name__}), đợi {wait}s ...")
@@ -234,10 +302,10 @@ def deepseek_extract(text, model="deepseek-chat", fewshot=None, max_retries=6):
             raise RuntimeError(f"DeepSeek {r.status_code}: {r.text[:300]}")
         data = r.json()
         raw = data["choices"][0]["message"].get("content") or ""
-        fields, valid = parse_invoice(raw)
+        fields, valid, schema_err = parse_and_validate_json(raw)
         usage = data.get("usage", {})
         return {
-            "fields": fields, "valid_json": valid, "raw_output": raw,
+            "fields": fields, "valid_json": valid, "schema_error": schema_err, "raw_output": raw,
             "latency_ms": int((time.perf_counter() - t0) * 1000),
             "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens"),
             "model_version": data.get("model", model),
@@ -246,8 +314,28 @@ def deepseek_extract(text, model="deepseek-chat", fewshot=None, max_retries=6):
 
 
 # ------------------------------------------------------------------ Ollama
-def ollama_extract(text, model="qwen2.5:3b", fewshot=None, host=None):
-    host = host or os.environ.get("OLLAMA_HOST_URL", "http://localhost:11434")
+def check_ollama_health(host=None, model=None, timeout_s=2.0):
+    """Kiểm tra nhanh Ollama đang chạy và có sẵn model hay không (timeout 2s)."""
+    host = (host or os.environ.get("OLLAMA_HOST_URL", "http://localhost:11434")).rstrip("/")
+    try:
+        r = httpx.get(f"{host}/api/tags", timeout=timeout_s)
+        r.raise_for_status()
+    except httpx.ConnectError as e:
+        raise RuntimeError(f"Không kết nối được Ollama tại {host}. Hãy đảm bảo Ollama đang chạy.") from e
+    except httpx.HTTPError as e:
+        raise RuntimeError(f"Ollama health check thất bại ({type(e).__name__}): {e}") from e
+
+    if model:
+        models = [m.get("name", "") for m in r.json().get("models", [])]
+        if model not in models and f"{model}:latest" not in models:
+            raise RuntimeError(f"Ollama thiếu model '{model}'. Các model hiện có: {models}")
+    return True
+
+
+def ollama_extract(text, model="qwen2.5:3b", fewshot=None, host=None, timeout_s=600, max_retries=2):
+    host = (host or os.environ.get("OLLAMA_HOST_URL", "http://localhost:11434")).rstrip("/")
+    check_ollama_health(host=host, model=model, timeout_s=2.0)
+
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for role, msg in fewshot_messages(fewshot or []):
         messages.append({"role": role, "content": msg})
@@ -258,14 +346,91 @@ def ollama_extract(text, model="qwen2.5:3b", fewshot=None, host=None):
         "options": {"temperature": 0, "num_ctx": 4096, "seed": 0},
     }
     t0 = time.perf_counter()
-    r = httpx.post(f"{host}/api/chat", json=body, timeout=600)
-    r.raise_for_status()
-    data = r.json()
-    raw = data["message"]["content"]
-    fields, valid = parse_invoice(raw)
-    return {
-        "fields": fields, "valid_json": valid, "raw_output": raw,
-        "latency_ms": int((time.perf_counter() - t0) * 1000),
-        "tokens_in": data.get("prompt_eval_count"), "tokens_out": data.get("eval_count"),
-        "model_version": model,
-    }
+    for attempt in range(max_retries + 1):
+        try:
+            r = httpx.post(f"{host}/api/chat", json=body, timeout=timeout_s)
+        except httpx.ConnectError as e:
+            raise RuntimeError(f"Ollama mất kết nối tại {host}: {e}") from e
+        except (httpx.ReadTimeout, httpx.RemoteProtocolError) as e:
+            if attempt < max_retries:
+                time.sleep(min(5, 1 + attempt))
+                continue
+            raise RuntimeError(f"Ollama timeout/lỗi truyền tải sau {attempt + 1} lần thử: {e}") from e
+
+        if r.status_code == 404:
+            raise RuntimeError(f"Ollama 404 Model Not Found: '{model}'")
+        r.raise_for_status()
+        data = r.json()
+        raw = data["message"]["content"]
+        fields, valid, schema_err = parse_and_validate_json(raw)
+        return {
+            "fields": fields, "valid_json": valid, "schema_error": schema_err, "raw_output": raw,
+            "latency_ms": int((time.perf_counter() - t0) * 1000),
+            "tokens_in": data.get("prompt_eval_count"), "tokens_out": data.get("eval_count"),
+            "model_version": model,
+        }
+
+
+def repair_json_extract(backend, text, raw_output, error_msg, model=None, fewshot=None, host=None, timeout_s=None):
+    """Gửi tối đa 1 request tự sửa lỗi JSON/schema kèm thông báo lỗi cụ thể."""
+    repair_prompt = (
+        f"Your previous JSON output was invalid ({error_msg}).\n"
+        f"Previous output:\n{raw_output}\n\n"
+        "Return ONLY a valid JSON object with exact keys: "
+        '"seller", "address", "date", "total" (each value must be string or null).'
+    )
+    if backend == "deepseek":
+        model = model or "deepseek-chat"
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_user_prompt(text)},
+            {"role": "assistant", "content": str(raw_output or "")},
+            {"role": "user", "content": repair_prompt},
+        ]
+        body = {
+            "model": model, "messages": messages, "temperature": 0, "max_tokens": 600,
+            "response_format": {"type": "json_object"},
+        }
+        headers = {"Authorization": f"Bearer {_env('DEEPSEEK_API_KEY')}"}
+        t0 = time.perf_counter()
+        r = httpx.post(DEEPSEEK_URL, json=body, headers=headers, timeout=timeout_s or 15)
+        r.raise_for_status()
+        data = r.json()
+        raw = data["choices"][0]["message"].get("content") or ""
+        fields, valid, schema_err = parse_and_validate_json(raw)
+        usage = data.get("usage", {})
+        return {
+            "fields": fields, "valid_json": valid, "schema_error": schema_err, "raw_output": raw,
+            "latency_ms": int((time.perf_counter() - t0) * 1000),
+            "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens"),
+            "model_version": data.get("model", model),
+        }
+
+    if backend == "ollama":
+        host = (host or os.environ.get("OLLAMA_HOST_URL", "http://localhost:11434")).rstrip("/")
+        model = model or "qwen2.5:3b"
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_user_prompt(text)},
+            {"role": "assistant", "content": str(raw_output or "")},
+            {"role": "user", "content": repair_prompt},
+        ]
+        body = {
+            "model": model, "messages": messages, "stream": False,
+            "format": INVOICE_SCHEMA,
+            "options": {"temperature": 0, "num_ctx": 4096, "seed": 0},
+        }
+        t0 = time.perf_counter()
+        r = httpx.post(f"{host}/api/chat", json=body, timeout=timeout_s or 45)
+        r.raise_for_status()
+        data = r.json()
+        raw = data["message"]["content"]
+        fields, valid, schema_err = parse_and_validate_json(raw)
+        return {
+            "fields": fields, "valid_json": valid, "schema_error": schema_err, "raw_output": raw,
+            "latency_ms": int((time.perf_counter() - t0) * 1000),
+            "tokens_in": data.get("prompt_eval_count"), "tokens_out": data.get("eval_count"),
+            "model_version": model,
+        }
+
+    raise ValueError(f"Chưa hỗ trợ repair cho backend: {backend}")
