@@ -300,7 +300,7 @@ _Bảng 4.2. Lược đồ cơ sở dữ liệu_
 
 ## **5.1. Cấu hình thực nghiệm** 
 
-- Laptop: ThinkPad T480s, Intel Core i5 thế hệ 8, 16 GB RAM, không GPU rời, Windows 11; Python 3.14; Ollama 0.40 (Qwen2.5-3B bản lượng tử hoá Q4, khoảng 1,9 GB). 
+- Laptop: ThinkPad T480s, Intel Core i5 thế hệ 8, 16 GB RAM, không GPU rời, Windows 11; Python 3.12.3; Ollama 0.40 (Qwen2.5-3B bản lượng tử hoá Q4_K_M, khoảng 1,9 GB). 
 
 - Google Colab: GPU T4 cho VietOCR (OCR MC-OCR) và Qwen2.5-7B (Q4, khoảng 4,7 GB). 
 
@@ -376,13 +376,19 @@ Trên MC-OCR, _date_ (91.4%) và _total_ (84.9%) vẫn khá tốt, nhưng _addre
 |Thời gian trung vị /<br>hoá đơn|~1.0 s|~23 s|~3.7 s|
 |Token vào / ra TB|516 / 72 (zero-shot); 1518 /<br>71 (few-shot)|546 / 94|546 / 89|
 |JSON hợp lệ|100%|100%|100%|
-|Chi phí|Trả theo token: [điền chi phí<br>thực tế từ trang Usage của<br>DeepSeek] cho toàn bộ<br>~1.094 lần gọi|Miễn phí (điện năng,<br>laptop)|Miễn phí (Colab)|
+|Chi phí|Trả theo token (~$0.22 / 5.550 VNĐ cho 1.000 hoá đơn zero-shot; ~$0.49 / 12.394 VNĐ cho 1.000 hoá đơn few-shot; tổng ~$0.39 cho 1.094 lần gọi)|Miễn phí (điện năng,<br>laptop)|Miễn phí (Colab)|
 |Quyền riêng tư|Hoá đơn gửi ra máy chủ bên<br>thứ ba|Dữ liệu ở trên máy|Dữ liệu ở trên máy chủ<br>tự quản lý|
 |Phụ thuộc|Mạng, số dư tài khoản, chính<br>sách nhà cung cấp|Phần cứng cục bộ|Cần GPU|
 
 
 
-_Bảng 5.3. So sánh API và mô hình công khai_ 
+_Bảng 5.3. So sánh API và mô hình công khai_
+
+## **5.5. Kiểm định thống kê, Tập con sạch MC-OCR & Đánh giá bộ Validator**
+
+- **Bootstrap CI 95% & Kiểm định cặp (Paired Bootstrap 2.000 lần / McNemar):** Trên SROIE, cặp sát điểm `deepseek-zs` (88.9%, CI95 [87.2, 90.5]) và `qwen2.5-7b` (88.4%, CI95 [86.7, 89.9]) có chênh lệch `+0.58%` với `p_boot = 0.3600` (`p_mcnemar = 0.3711`) — tức **chưa có sự khác biệt có ý nghĩa thống kê**. Ngược lại, lợi ích của few-shot (`deepseek-fs` vs `deepseek-zs`: `+3.06%` SROIE, `+4.69%` MC-OCR) và kích thước mô hình (`qwen2.5-7b` vs `qwen2.5-3b`: `+7.28%` SROIE, `+5.53%` MC-OCR) đều đạt ý nghĩa thống kê (`p_boot < 0.001`).
+- **Tập con "sạch" MC-OCR (147/200 mẫu):** Sau khi loại 49 mẫu thiếu nhãn gold và 5 mẫu có ngày gold bất hợp lệ, Macro-F1 của `deepseek-fs` tăng từ `69.6%` lên **`74.8%`** (`date` đạt `97.6%`, `total` đạt `91.2%`); `qwen2.5-7b` tăng từ `61.8%` lên **`66.8%`**. Hai chuỗi cửa hàng lớn là `VinCommerce` (63/200) và `MINIMART ANAN` (53/200) chiếm **58%** tập test (`deepseek-fs` đạt `92.0%` trên `MINIMART ANAN`, `65.9%` trên `VinCommerce` và `56.7%` trên nhóm `Other`).
+- **Đánh giá định lượng bộ Validator đa tầng (`eval_validator.py` trên 2.735 bản ghi M0–M4):** Phát hiện 213 bản ghi có cảnh báo/lỗi (`invalid`: 177, `warning`: 36), đạt **Precision = 76.53%**, **False Alarm Rate = 3.71%**, **Recall = 11.74%**. Các luật bắt lỗi đặc thù như `ADDRESS_NOT_IN_TEXT` (24/24 – 100%), `SELLER_NOT_IN_TEXT` (3/3 – 100%) và `INVALID_DATE` (95/97 – 97.9%) đạt độ chính xác rất cao. 
 
 16 
 
@@ -458,7 +464,18 @@ Ngoài độ chính xác, quá trình thực nghiệm gặp nhiều vấn đề 
 
 _Bảng 7.1. Các vấn đề gặp phải và cách xử lý_ 
 
-Bài học: với API, chi phí thực sự không chỉ là tiền token mà còn là **giới hạn lượt gọi, chính sách nội dung và sự phụ thuộc vào nhà cung cấp** ; hệ thống cần có cơ chế cache, thử lại và ghi nhận lỗi rõ ràng. Với mô hình công khai, chi phí là **phần cứng và thời gian** , đổi lại toàn quyền kiểm soát dữ liệu và kết quả lặp lại được. 
+Bài học: với API, chi phí thực sự không chỉ là tiền token mà còn là **giới hạn lượt gọi, chính sách nội dung và sự phụ thuộc vào nhà cung cấp** ; hệ thống cần có cơ chế cache, thử lại và ghi nhận lỗi rõ ràng. Với mô hình công khai, chi phí là **phần cứng và thời gian** , đổi lại toàn quyền kiểm soát dữ liệu và kết quả lặp lại được.
+
+## **7.2. Kiến trúc chịu lỗi, Kiểm tra dữ liệu & Web UI (v2)**
+
+- **Kiểm tra dữ liệu đa tầng (`src/validator.py`):** Kiểm tra đầu vào theo ngân sách token từng mô hình + nhận diện ngôn ngữ (`vi`/`en`); kiểm tra schema thuần Python (không phụ thuộc `rpds-py` để tránh bị Windows 11 Smart App Control chặn DLL); kiểm tra ngữ nghĩa (`datetime.date` bắt ngày bất hợp lệ, tách tiền tệ `VND`/`MYR`, đối chiếu mờ `rapidfuzz` chống hallucination).
+- **Cơ chế chịu lỗi & Fallback (`src/extractors/llm.py`, `src/service.py`):** Kiểm tra `.env`, `check_ollama_health()` (timeout 2s), retry lỗi mạng tạm thời, tự sửa JSON lỗi tối đa 1 lần (`repair_json_extract`), và chuỗi Fallback có kiểm soát (`DeepSeek API` → `Qwen2.5-3B` → `Regex`) cho luồng realtime UI; mọi lỗi ghi vào bảng `extraction_errors`.
+- **Web UI tinh gọn (`src/app.py`, `src/web/`):** Server thuần Python chỉ bind `127.0.0.1`, xử lý bất đồng bộ qua `ThreadPoolExecutor` + Polling (`/api/jobs/<id>`), hỗ trợ Human-in-the-loop (lưu bản sửa tay vào `final_*` với `reviewed = 1`), tra cứu SQL tách tổng tiền theo từng `currency`, xuất JSON/CSV và bảo toàn benchmark hai chiều (`split = 'user'` và chế độ dry-run cho mẫu `test`).
+
+## **7.3. Giới hạn nghiên cứu**
+
+- **Cận trên từ OCR có sẵn:** Tập MC-OCR sử dụng vùng bounding box văn bản đã được khoanh sẵn trước khi chạy VietOCR, nên kết quả phản ánh **cận trên** của pipeline trích rút chứ chưa phải hệ thống end-to-end từ ảnh thô hoàn toàn.
+- **Quyền riêng tư dữ liệu:** Khi gửi hoá đơn thực tế ra API bên thứ ba (DeepSeek/Gemini), dữ liệu tài chính rời khỏi hạ tầng nội bộ; các doanh nghiệp nhạy cảm về dữ liệu nên ưu tiên mô hình công khai cục bộ (`Qwen2.5`) hoặc ẩn danh hoá trước khi gọi API. 
 
 20 
 
@@ -550,20 +567,29 @@ use null if a field is not present. Output JSON only.
 ## **B. Cấu trúc mã nguồn và cách chạy** 
 
 ```
-NLP_FN/
+ProjectNLP/
 ├── colab/01_mcocr_ocr.ipynb        # OCR MC-OCR bằng VietOCR (Colab GPU)
-├── colab/02_qwen7b_extract.ipynb   # M4 Qwen2.5-7B (Colab GPU)
+├── colab/02_qwen7b_extract.ipynb   # Qwen2.5 3B/7B zero-shot & few-shot (Colab GPU)
+├── src/download_data.py            # tải dataset SROIE/MC-OCR từ Kaggle
 ├── src/load_data.py                # đọc SROIE/MC-OCR → JSONL + SQLite
 ├── src/schema.py                   # JSON Schema + kiểm tra đầu ra
 ├── src/normalize.py                # chuẩn hoá ngày/tiền/chuỗi
+├── src/validator.py                # lõi kiểm tra dữ liệu 3 tầng thuần Python
+├── src/service.py                  # orchestrator + Repair Retry + Fallback Chain
+├── src/app.py, src/web/            # Web UI tinh gọn (127.0.0.1, Job polling)
 ├── src/extractors/regex_baseline.py, llm.py
-├── src/run_experiment.py           # chạy 1 phương pháp, lưu SQLite (có
-cache)
-├── src/evaluate.py, analyze.py     # P/R/F1, phân tích lỗi, biểu đồ
-└── invoices.db                     # cơ sở dữ liệu kết quả
+├── src/run_experiment.py           # chạy 1 phương pháp, lưu SQLite (mặc định --no-fallback --no-repair)
+├── src/export_for_colab.py, import_colab_results.py
+├── src/backfill_normalized.py, eval_validator.py
+├── src/evaluate.py, analyze.py     # P/R/F1, Bootstrap CI 95%, Paired Bootstrap/McNemar, biểu đồ
+├── tests/                          # bộ kiểm thử tự động unittest (22 tests)
+└── invoices.db                     # cơ sở dữ liệu kết quả (WAL + user_version)
+python src/download_data.py
 python src/load_data.py
 python src/run_experiment.py --method deepseek-fs --dataset mcocr
-python src/evaluate.py
+python src/evaluate.py --ci
+python src/eval_validator.py
+python src/app.py --port 8000
 ```
 
 23 

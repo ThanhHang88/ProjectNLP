@@ -131,11 +131,16 @@ python src/import_colab_results.py colab/qwen2.5-7b_results.jsonl --method qwen2
 Các method khác có sẵn: `gemini-zs`, `gemini-fs`, `gptoss120b-zs`, `gptoss120b-fs` (cần `GEMINI_API_KEY` / `GROQ_API_KEY`;
 gói miễn phí bị giới hạn mạnh, xem Chương 7 báo cáo).
 
-### 6. Đánh giá, phân tích, sinh báo cáo
+### 6. Đánh giá, phân tích, Web UI & kiểm thử
 
 ```bash
-python src/evaluate.py                  # bảng P/R/F1 theo method × dataset
+python src/evaluate.py --ci             # bảng P/R/F1 + Bootstrap CI 95%
+python src/eval_validator.py            # đánh giá định lượng bộ Validator
 python src/analyze.py                   # report/results.json + report/figures/*.png
+python -m unittest discover -s tests -v # chạy bộ kiểm thử tự động (22 tests)
+
+# Khởi chạy Web UI tinh gọn (127.0.0.1:8000)
+python src/app.py --port 8000
 
 # (tuỳ chọn) sinh lại slide theo template HUST (report/build/template_hust.pptx)
 pip install python-pptx
@@ -181,15 +186,21 @@ WHERE e.method = 'deepseek-fs' AND d.dataset = 'mcocr' LIMIT 10;
 ```
 ProjectNLP/
 ├── src/
+│   ├── app.py, web/            # Web UI tinh gọn (127.0.0.1, Job polling, Human-in-the-loop)
+│   ├── validator.py            # lõi kiểm tra dữ liệu 3 tầng thuần Python
+│   ├── service.py              # orchestrator + Fallback Chain + Repair Retry
+│   ├── eval_validator.py       # đánh giá Precision/Recall/FAR của Validator
+│   ├── backfill_normalized.py  # backfill date_iso, total_num, currency
 │   ├── download_data.py        # tải dataset từ Kaggle
 │   ├── load_data.py            # đọc SROIE/MC-OCR → JSONL + SQLite
 │   ├── schema.py               # JSON Schema + kiểm tra đầu ra
 │   ├── normalize.py            # chuẩn hoá ngày / tiền / chuỗi
-│   ├── db.py                   # SQLite
+│   ├── db.py                   # SQLite (WAL + user_version + extraction_errors)
 │   ├── extractors/regex_baseline.py, llm.py
-│   ├── run_experiment.py       # chạy 1 method (có cache)
+│   ├── run_experiment.py       # chạy 1 method (mặc định --no-fallback --no-repair)
 │   ├── export_for_colab.py, import_colab_results.py
 │   └── evaluate.py, analyze.py
+├── tests/                      # bộ kiểm thử tự động (unittest)
 ├── colab/                      # notebook OCR (VietOCR) và Qwen-7B
 ├── data/processed/             # dữ liệu đã chuẩn hoá (JSONL)
 ├── data/raw/mcocr/mcocr_ocr.jsonl   # text OCR MC-OCR tự sinh
