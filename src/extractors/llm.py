@@ -35,19 +35,15 @@ def _is_placeholder(val):
     )
 
 
-def _env(name):
+def _lookup_env(name):
+    """Đọc biến từ os.environ hoặc file .env (trả về None nếu không có)."""
     val = os.environ.get(name)
     if val is not None:
-        val = val.strip().strip('"').strip("'")
-        if not _is_placeholder(val):
-            return val
-        raise ConfigurationError(f"Biến môi trường {name} đang để giá trị mẫu/rỗng. Hãy cập nhật key thật.")
+        return val.strip().strip('"').strip("'"), "env"
 
     env_path = ROOT / ".env"
     if not env_path.exists():
-        raise ConfigurationError(
-            f"Không tìm thấy file {env_path}. Hãy sao chép .env.example thành .env và điền {name}."
-        )
+        return None, f"Không tìm thấy file {env_path}. Hãy sao chép .env.example thành .env và điền {name}."
 
     for raw_line in env_path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
@@ -55,14 +51,27 @@ def _env(name):
             continue
         k, v = line.split("=", 1)
         if k.strip() == name:
-            cleaned = v.strip().strip('"').strip("'")
-            if _is_placeholder(cleaned):
-                raise ConfigurationError(
-                    f"Key {name} trong .env đang là placeholder/rỗng. Hãy điền API key hợp lệ."
-                )
-            return cleaned
+            return v.strip().strip('"').strip("'"), "dotenv"
 
-    raise ConfigurationError(f"Thiếu {name} trong file {env_path}.")
+    return None, f"Thiếu {name} trong file {env_path}."
+
+
+def _env_opt(name, default=None):
+    val, _ = _lookup_env(name)
+    if val is None or _is_placeholder(val):
+        return default
+    return val
+
+
+def _env(name):
+    val, source = _lookup_env(name)
+    if val is None:
+        raise ConfigurationError(source)
+    if _is_placeholder(val):
+        if source == "env":
+            raise ConfigurationError(f"Biến môi trường {name} đang để giá trị mẫu/rỗng. Hãy cập nhật key thật.")
+        raise ConfigurationError(f"Key {name} trong .env đang là placeholder/rỗng. Hãy điền API key hợp lệ.")
+    return val
 
 SYSTEM_PROMPT = """You are an information extraction system for retail receipts (English or Vietnamese).
 Given the OCR text of ONE receipt, return a JSON object with exactly these keys:
@@ -266,26 +275,38 @@ def groq_extract(text, model="openai/gpt-oss-120b", fewshot=None, max_retries=8)
     raise RuntimeError(f"Groq thất bại sau {max_retries} lần thử")
 
 
-# ------------------------------------------------------------------ DeepSeek (API trả phí, OpenAI-compatible)
+# ------------------------------------------------------------------ DeepSeek (API trả phí hoặc proxy OpenAI-compatible như 9router)
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+
+
+def _deepseek_config(model=None):
+    url = _env_opt("DEEPSEEK_URL", DEEPSEEK_URL).rstrip("/")
+    if not url.endswith("/chat/completions"):
+        url = f"{url}/chat/completions"
+    if model and model != "deepseek-chat":
+        resolved_model = model
+    else:
+        resolved_model = _env_opt("DEEPSEEK_MODEL") or model or "deepseek-chat"
+    return url, resolved_model
 
 
 def deepseek_extract(text, model="deepseek-chat", fewshot=None, max_retries=6, timeout_s=180):
     """DeepSeek chỉ hỗ trợ JSON mode (json_object), không ép theo schema như Groq/Ollama,
     nên prompt phải mô tả rõ các khoá; parse_and_validate_json() kiểm tra lại đầu ra."""
+    url, resolved_model = _deepseek_config(model)
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for role, msg in fewshot_messages(fewshot or []):
         messages.append({"role": role, "content": msg})
     messages.append({"role": "user", "content": build_user_prompt(text)})
     body = {
-        "model": model, "messages": messages, "temperature": 0, "max_tokens": 600,
+        "model": resolved_model, "messages": messages, "temperature": 0, "max_tokens": 600,
         "response_format": {"type": "json_object"},
     }
     headers = {"Authorization": f"Bearer {_env('DEEPSEEK_API_KEY')}"}
     t0 = time.perf_counter()
     for attempt in range(max_retries):
         try:
-            r = httpx.post(DEEPSEEK_URL, json=body, headers=headers, timeout=timeout_s)
+            r = httpx.post(url, json=body, headers=headers, timeout=timeout_s)
         except httpx.TransportError as e:
             wait = min(60, 5 * 2 ** attempt)
             print(f"    DeepSeek lỗi mạng ({type(e).__name__}), đợi {wait}s ...")
@@ -380,7 +401,7 @@ def repair_json_extract(backend, text, raw_output, error_msg, model=None, fewsho
         '"seller", "address", "date", "total" (each value must be string or null).'
     )
     if backend == "deepseek":
-        model = model or "deepseek-chat"
+        url, resolved_model = _deepseek_config(model)
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": build_user_prompt(text)},
@@ -388,12 +409,12 @@ def repair_json_extract(backend, text, raw_output, error_msg, model=None, fewsho
             {"role": "user", "content": repair_prompt},
         ]
         body = {
-            "model": model, "messages": messages, "temperature": 0, "max_tokens": 600,
+            "model": resolved_model, "messages": messages, "temperature": 0, "max_tokens": 600,
             "response_format": {"type": "json_object"},
         }
         headers = {"Authorization": f"Bearer {_env('DEEPSEEK_API_KEY')}"}
         t0 = time.perf_counter()
-        r = httpx.post(DEEPSEEK_URL, json=body, headers=headers, timeout=timeout_s or 15)
+        r = httpx.post(url, json=body, headers=headers, timeout=timeout_s or 15)
         r.raise_for_status()
         data = r.json()
         raw = data["choices"][0]["message"].get("content") or ""

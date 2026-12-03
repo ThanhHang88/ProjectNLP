@@ -13,12 +13,76 @@ function el(tag, className, text) {
   return node;
 }
 
+function makeIcon(name, extraClass = "text-[18px]") {
+  const span = el("span", `material-symbols-outlined ${extraClass}`, name);
+  span.setAttribute("aria-hidden", "true");
+  return span;
+}
+
+function statusBadgeClass(status) {
+  const s = (status || "unchecked").toLowerCase();
+  if (s === "valid") return "bg-success-container text-on-success-container";
+  if (s === "warning") return "bg-warning-container text-on-warning-container";
+  if (s === "invalid") return "bg-light-error-container text-light-on-error-container";
+  return "bg-light-surface-container text-light-on-surface-variant";
+}
+
+function makeStatusBadge(status) {
+  const label = (status || "unchecked").toUpperCase();
+  const badge = el(
+    "span",
+    `inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${statusBadgeClass(status)}`,
+    label
+  );
+  badge.setAttribute("role", "status");
+  return badge;
+}
+
+function renderEmptyResults(msg) {
+  const container = document.getElementById("resultsContainer");
+  container.textContent = "";
+  const box = el(
+    "div",
+    "bg-light-surface-container-low border border-dashed border-light-outline-variant rounded p-gutter-xl text-center font-body text-body-sm text-light-on-surface-variant"
+  );
+  box.textContent = msg;
+  container.appendChild(box);
+}
+
+function setJobStatus(text, tone = "neutral", iconName = null) {
+  const jobStatus = document.getElementById("jobStatus");
+  jobStatus.textContent = "";
+  jobStatus.className = "inline-flex items-center gap-1.5 font-body text-body-sm tabular-nums";
+  if (tone === "success") jobStatus.classList.add("text-success");
+  else if (tone === "error") jobStatus.classList.add("text-light-error");
+  else jobStatus.classList.add("text-light-on-surface-variant");
+
+  if (iconName) {
+    jobStatus.appendChild(makeIcon(iconName, "text-[18px]"));
+  }
+  jobStatus.appendChild(el("span", null, text));
+}
+
 // Tab switching
+const ACTIVE_TAB_CLASSES = ["bg-light-primary", "text-light-on-primary", "active"];
+const INACTIVE_TAB_CLASSES = [
+  "text-light-on-surface-variant",
+  "hover:text-light-on-surface",
+  "hover:bg-light-surface-container",
+];
+
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-btn").forEach((b) => {
+      b.classList.remove(...ACTIVE_TAB_CLASSES);
+      b.classList.add(...INACTIVE_TAB_CLASSES);
+      b.setAttribute("aria-selected", "false");
+    });
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
+
+    btn.classList.remove(...INACTIVE_TAB_CLASSES);
+    btn.classList.add(...ACTIVE_TAB_CLASSES);
+    btn.setAttribute("aria-selected", "true");
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
     if (btn.dataset.tab === "search") loadSearch();
   });
@@ -80,7 +144,8 @@ document.getElementById("clearInputBtn").addEventListener("click", () => {
   state.sourceType = "upload_text";
   document.getElementById("rawText").value = "";
   document.getElementById("imagePreviewWrap").classList.add("hidden");
-  document.getElementById("resultsContainer").textContent = "Chưa có kết quả.";
+  document.getElementById("jobStatus").textContent = "";
+  renderEmptyResults("Chưa có kết quả. Nhập văn bản hoá đơn và bấm Trích rút thông tin.");
 });
 
 // File uploads (.txt & image preview base64)
@@ -108,7 +173,6 @@ document.getElementById("imgFileInput").addEventListener("change", (e) => {
 
 // Extract & Polling
 const runBtn = document.getElementById("runExtractBtn");
-const jobStatus = document.getElementById("jobStatus");
 
 runBtn.addEventListener("click", async () => {
   const rawText = document.getElementById("rawText").value;
@@ -128,8 +192,8 @@ runBtn.addEventListener("click", async () => {
   };
 
   runBtn.disabled = true;
-  jobStatus.textContent = "Đang tạo job...";
-  document.getElementById("resultsContainer").textContent = "Đang xử lý...";
+  setJobStatus("Đang tạo job...", "neutral");
+  renderEmptyResults("Đang xử lý...");
 
   try {
     const res = await fetch("/api/extract", {
@@ -139,13 +203,14 @@ runBtn.addEventListener("click", async () => {
     });
     const data = await res.json();
     if (!res.ok) {
-      jobStatus.textContent = data.error || "Lỗi tạo job";
+      setJobStatus(data.error || "Lỗi tạo job", "error", "error");
+      renderEmptyResults(data.error || "Không thể tạo job trích rút.");
       runBtn.disabled = false;
       return;
     }
     pollJob(data.job_id, rawText);
   } catch (err) {
-    jobStatus.textContent = `Lỗi kết nối: ${err.message}`;
+    setJobStatus(`Lỗi kết nối: ${err.message}`, "error", "error");
     runBtn.disabled = false;
   }
 });
@@ -157,19 +222,39 @@ async function pollJob(jobId, rawText) {
       const res = await fetch(`/api/jobs/${jobId}`);
       const job = await res.json();
       const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-      jobStatus.textContent = `Trạng thái: ${job.status} (${elapsed}s)`;
 
-      if (job.status === "done" || job.status === "failed") {
+      if (job.status === "done") {
         clearInterval(timer);
         runBtn.disabled = false;
+        setJobStatus(`Hoàn tất (${elapsed}s)`, "success", "check_circle");
         renderJobResults(job, rawText);
+      } else if (job.status === "failed") {
+        clearInterval(timer);
+        runBtn.disabled = false;
+        setJobStatus(`Thất bại (${elapsed}s)`, "error", "error");
+        renderJobResults(job, rawText);
+      } else {
+        setJobStatus(`Đang chạy: ${job.status} (${elapsed}s)`, "neutral");
       }
     } catch (err) {
       clearInterval(timer);
       runBtn.disabled = false;
-      jobStatus.textContent = `Lỗi polling: ${err.message}`;
+      setJobStatus(`Lỗi polling: ${err.message}`, "error", "error");
     }
   }, 600);
+}
+
+function makeTelemetryItem(term, value, tabular = false) {
+  const wrap = el("div", "flex flex-col");
+  wrap.appendChild(el("dt", "font-label text-label-sm text-light-on-surface-variant", term));
+  wrap.appendChild(
+    el(
+      "dd",
+      `font-mono text-mono-xs text-light-on-surface ${tabular ? "tabular-nums" : ""}`,
+      value
+    )
+  );
+  return wrap;
 }
 
 function renderJobResults(job, rawText) {
@@ -178,64 +263,128 @@ function renderJobResults(job, rawText) {
 
   if (job.errors && job.errors.length > 0) {
     job.errors.forEach((err) => {
-      const box = el("div", "result-box");
-      const badge = el("span", "badge badge-invalid", `${err.method}: ${err.code}`);
-      box.appendChild(badge);
-      box.appendChild(el("p", "meta-line", err.message));
+      const box = el(
+        "div",
+        "bg-light-error-container border border-light-error/30 rounded p-gutter-md flex flex-col gap-gutter-xs"
+      );
+      const top = el("div", "flex items-center gap-gutter-sm");
+      top.appendChild(
+        el(
+          "span",
+          "inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-error text-light-on-error font-label text-label-sm",
+          `${err.method}: ${err.code}`
+        )
+      );
+      box.appendChild(top);
+      box.appendChild(el("p", "font-body text-body-sm text-light-on-error-container", err.message));
       container.appendChild(box);
     });
   }
 
-  (job.results || []).forEach((r) => {
-    const box = el("div", "result-box");
-    const head = el("div", "result-head");
+  const results = job.results || [];
+  results.forEach((r, idx) => {
+    const card = el(
+      "div",
+      idx > 0
+        ? "pt-gutter-lg border-t border-light-outline-variant flex flex-col gap-gutter-lg"
+        : "flex flex-col gap-gutter-lg"
+    );
 
-    const title = el("strong", null, `${r.requested_method}`);
-    head.appendChild(title);
-
-    const statusBadge = el("span", `badge badge-${r.validation_status}`, r.validation_status.toUpperCase());
-    head.appendChild(statusBadge);
-
+    // Model & Normalized Telemetry Summary
+    const summary = el(
+      "div",
+      "bg-light-surface-container-low border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-md"
+    );
+    const head = el("div", "flex flex-wrap items-center justify-between gap-gutter-sm");
+    const badgesLeft = el("div", "flex flex-wrap items-center gap-gutter-sm");
+    badgesLeft.appendChild(el("span", "font-mono text-mono-sm font-medium text-light-on-surface", r.requested_method));
     if (r.fallback_from) {
-      head.appendChild(el("span", "badge badge-meta", `Fallback → ${r.actual_method}`));
+      badgesLeft.appendChild(
+        el(
+          "span",
+          "inline-flex items-center px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm",
+          `Fallback → ${r.actual_method}`
+        )
+      );
     }
     if (r.repaired) {
-      head.appendChild(el("span", "badge badge-meta", "Repaired JSON"));
+      badgesLeft.appendChild(
+        el(
+          "span",
+          "inline-flex items-center px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm",
+          "Repaired JSON"
+        )
+      );
     }
-    box.appendChild(head);
+    head.appendChild(badgesLeft);
+    head.appendChild(makeStatusBadge(r.validation_status));
+    summary.appendChild(head);
 
-    const meta = el(
-      "div",
-      "meta-line",
-      `Ngôn ngữ: ${r.lang} | Chuẩn hoá: date_iso=${r.date_iso || "—"}, total_num=${r.total_num ?? "—"} ${r.currency} | Độ trễ: ${r.latency_ms ?? 0} ms`
+    const dl = el(
+      "dl",
+      "grid grid-cols-2 gap-x-gutter-lg gap-y-gutter-sm pt-gutter-sm border-t border-light-outline-variant"
     );
-    box.appendChild(meta);
+    dl.appendChild(makeTelemetryItem("Ngôn ngữ", r.lang || "—"));
+    dl.appendChild(makeTelemetryItem("Độ trễ", `${Number(r.latency_ms ?? 0).toLocaleString("en-US")} ms`, true));
+    dl.appendChild(makeTelemetryItem("Chuẩn hoá ngày (ISO)", r.date_iso || "—", true));
+    const totalFmt =
+      r.total_num !== null && r.total_num !== undefined
+        ? `${Number(r.total_num).toLocaleString("en-US")} ${r.currency || ""}`.trim()
+        : "—";
+    dl.appendChild(makeTelemetryItem("Chuẩn hoá tổng tiền", totalFmt, true));
+    summary.appendChild(dl);
+    card.appendChild(summary);
 
+    // Validation Notes
     if (r.validation_notes && r.validation_notes.length > 0) {
-      const ul = el("ul", "notes-list");
+      const notesBox = el(
+        "div",
+        "bg-warning-container/60 border border-warning/20 rounded p-gutter-md flex flex-col gap-gutter-xs"
+      );
+      notesBox.appendChild(el("span", "font-label text-label-sm text-on-warning-container", "Cảnh báo kiểm tra:"));
+      const ul = el("ul", "list-disc list-inside font-mono text-mono-xs text-on-warning-container space-y-0.5");
       r.validation_notes.forEach((n) => ul.appendChild(el("li", null, n)));
-      box.appendChild(ul);
+      notesBox.appendChild(ul);
+      card.appendChild(notesBox);
     }
 
-    const editGrid = el("div", "edit-grid");
+    // Editable Extracted Fields
+    const form = el("div", "flex flex-col gap-gutter-lg");
+    const editGrid = el("div", "grid grid-cols-1 sm:grid-cols-2 gap-gutter-lg");
     const inputs = {};
     ["seller", "address", "date", "total"].forEach((f) => {
-      const wrap = el("div");
-      wrap.appendChild(el("label", "field-label", f));
+      const lbl = el("label", "flex flex-col gap-gutter-xs");
+      lbl.appendChild(el("span", "font-label text-label-sm text-light-on-surface-variant", f));
       const inp = document.createElement("input");
       inp.type = "text";
       inp.value = r.fields[f] || "";
+      inp.className =
+        "w-full rounded border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none transition-colors duration-state-change" +
+        (f === "date" || f === "total" ? " tabular-nums" : "");
       inputs[f] = inp;
-      wrap.appendChild(inp);
-      editGrid.appendChild(wrap);
+      lbl.appendChild(inp);
+      editGrid.appendChild(lbl);
     });
-    box.appendChild(editGrid);
+    form.appendChild(editGrid);
 
-    const saveRow = el("div", "action-row");
-    const saveBtn = el("button", "btn btn-primary btn-sm", job.is_demo ? "Đã khoá lưu (Demo Dry-run)" : "Lưu vào CSDL");
+    const saveWrap = el("div", "pt-gutter-md border-t border-light-outline-variant flex flex-col gap-gutter-sm");
+    const saveBtn = el(
+      "button",
+      job.is_demo
+        ? "w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-surface-container-high text-light-on-surface-variant font-label text-label-lg cursor-not-allowed"
+        : "w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+    );
     saveBtn.type = "button";
     saveBtn.disabled = Boolean(job.is_demo);
-    const saveMsg = el("span", "status-text");
+    saveBtn.appendChild(makeIcon(job.is_demo ? "lock" : "save", "text-[18px]"));
+    saveBtn.appendChild(el("span", null, job.is_demo ? "Đã khoá lưu (Demo Dry-run)" : "Lưu vào CSDL"));
+    saveWrap.appendChild(saveBtn);
+
+    const saveMsg = el("p", "font-body text-body-sm text-light-on-surface-variant text-center");
+    if (job.is_demo) {
+      saveMsg.textContent = "Chuyển sang chế độ tài liệu mới để lưu bản ghi vào CSDL.";
+    }
+    saveWrap.appendChild(saveMsg);
 
     saveBtn.addEventListener("click", async () => {
       saveBtn.disabled = true;
@@ -268,17 +417,18 @@ function renderJobResults(job, rawText) {
       });
       const out = await res.json();
       if (res.ok) {
+        saveMsg.className = "font-body text-body-sm text-success text-center";
         saveMsg.textContent = `Đã lưu (${out.doc_id}${out.reviewed ? ", đã duyệt sửa tay" : ""})`;
       } else {
+        saveMsg.className = "font-body text-body-sm text-light-error text-center";
         saveMsg.textContent = out.error || "Lưu thất bại";
         saveBtn.disabled = false;
       }
     });
 
-    saveRow.appendChild(saveBtn);
-    saveRow.appendChild(saveMsg);
-    box.appendChild(saveRow);
-    container.appendChild(box);
+    form.appendChild(saveWrap);
+    card.appendChild(form);
+    container.appendChild(card);
   });
 }
 
@@ -303,6 +453,23 @@ function buildFilterQuery() {
   return q.toString();
 }
 
+function makeStatCard(label, valueText, extraRightText = null) {
+  const card = el(
+    "div",
+    "bg-light-surface-container-lowest border border-light-outline-variant rounded-md px-gutter-lg py-gutter-md flex flex-col gap-gutter-xs"
+  );
+  card.appendChild(el("span", "font-label text-label-sm text-light-on-surface-variant", label));
+  if (extraRightText) {
+    const row = el("div", "flex items-center justify-between gap-gutter-sm");
+    row.appendChild(el("span", "font-headline text-headline-lg text-light-on-surface tabular-nums", valueText));
+    row.appendChild(el("span", "font-label text-label-sm text-light-on-surface-variant tabular-nums", extraRightText));
+    card.appendChild(row);
+  } else {
+    card.appendChild(el("span", "font-headline text-headline-lg text-light-on-surface tabular-nums", valueText));
+  }
+  return card;
+}
+
 async function loadSearch() {
   const qs = buildFilterQuery();
   const res = await fetch(`/api/extractions?${qs}`);
@@ -310,27 +477,109 @@ async function loadSearch() {
 
   const statsBar = document.getElementById("statsBar");
   statsBar.textContent = "";
-  statsBar.appendChild(el("strong", null, `Tổng bản ghi: ${data.stats.count}`));
-  statsBar.appendChild(el("span", null, `Độ trễ TB: ${data.stats.avg_latency_ms} ms`));
-  (data.stats.by_currency || []).forEach((c) => {
+  statsBar.appendChild(makeStatCard("Tổng bản ghi", Number(data.stats.count || 0).toLocaleString("en-US")));
+  statsBar.appendChild(
+    makeStatCard("Độ trễ trung bình", `${Number(data.stats.avg_latency_ms || 0).toLocaleString("en-US")} ms`)
+  );
+
+  const byCur = data.stats.by_currency || [];
+  const knownCur = byCur.filter((c) => c.currency && c.currency !== "UNKNOWN");
+  const unknownCur = byCur.find((c) => c.currency === "UNKNOWN");
+  const unknownNote = unknownCur ? `${Number(unknownCur.count).toLocaleString("en-US")} UNKNOWN` : null;
+
+  if (knownCur.length === 0 && unknownCur) {
     statsBar.appendChild(
-      el("span", null, `Tổng [${c.currency}]: ${Number(c.sum_total).toLocaleString("en-US")} (${c.count} mẫu)`)
+      makeStatCard(
+        `Tổng [UNKNOWN] · ${Number(unknownCur.count).toLocaleString("en-US")} mẫu`,
+        Number(unknownCur.sum_total || 0).toLocaleString("en-US")
+      )
     );
-  });
+  } else {
+    knownCur.forEach((c, idx) => {
+      const isLast = idx === knownCur.length - 1;
+      statsBar.appendChild(
+        makeStatCard(
+          `Tổng [${c.currency}] · ${Number(c.count).toLocaleString("en-US")} mẫu`,
+          Number(c.sum_total || 0).toLocaleString("en-US"),
+          isLast ? unknownNote : null
+        )
+      );
+    });
+  }
 
   const tbody = document.getElementById("searchTbody");
   tbody.textContent = "";
-  (data.rows || []).forEach((r) => {
+  const rows = data.rows || [];
+  if (rows.length === 0) {
     const tr = document.createElement("tr");
-    tr.appendChild(el("td", null, `${r.doc_id} (${r.dataset}/${r.split})`));
-    tr.appendChild(el("td", null, r.fallback_from ? `${r.requested_method}→${r.actual_method}` : r.method));
-    tr.appendChild(el("td", null, (r.final_seller || r.seller || "—") + (r.reviewed ? " ✓" : "")));
-    tr.appendChild(el("td", null, r.date_iso || r.date || "—"));
-    tr.appendChild(el("td", null, r.total_num !== null ? `${Number(r.total_num).toLocaleString("en-US")} ${r.currency}` : (r.total || "—")));
-    const stTd = document.createElement("td");
-    stTd.appendChild(el("span", `badge badge-${r.validation_status || "valid"}`, r.validation_status || "unchecked"));
+    const td = el(
+      "td",
+      "px-gutter-lg py-gutter-xl text-center font-body text-body-md text-light-on-surface-variant",
+      "Không tìm thấy bản ghi phù hợp với bộ lọc."
+    );
+    td.colSpan = 7;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+
+  rows.forEach((r) => {
+    const tr = el("tr", "hover:bg-light-surface-container-low/70 transition-colors duration-state-change");
+
+    // ID / Nguồn
+    const idTd = el("td", "px-gutter-lg py-gutter-md");
+    const idWrap = el("div", "flex flex-col");
+    idWrap.appendChild(el("span", "font-mono text-mono-xs text-light-on-surface", r.doc_id));
+    idWrap.appendChild(el("span", "font-label text-label-sm text-light-on-surface-variant", `${r.dataset}/${r.split}`));
+    idTd.appendChild(idWrap);
+    tr.appendChild(idTd);
+
+    // Method
+    const methodText = r.fallback_from ? `${r.requested_method}→${r.actual_method}` : r.method;
+    tr.appendChild(
+      el("td", "px-gutter-lg py-gutter-md font-mono text-mono-xs text-light-on-surface-variant whitespace-nowrap", methodText)
+    );
+
+    // Seller
+    const sellerText = (r.final_seller || r.seller || "—") + (r.reviewed ? " ✓" : "");
+    tr.appendChild(el("td", "px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface", sellerText));
+
+    // Date (ISO)
+    tr.appendChild(
+      el(
+        "td",
+        "px-gutter-lg py-gutter-md font-mono text-mono-xs text-light-on-surface tabular-nums whitespace-nowrap",
+        r.date_iso || r.date || "—"
+      )
+    );
+
+    // Total
+    const totalText =
+      r.total_num !== null && r.total_num !== undefined
+        ? `${Number(r.total_num).toLocaleString("en-US")} ${r.currency}`
+        : r.total || "—";
+    tr.appendChild(
+      el(
+        "td",
+        "px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface text-right tabular-nums whitespace-nowrap",
+        totalText
+      )
+    );
+
+    // Trạng thái
+    const stTd = el("td", "px-gutter-lg py-gutter-md whitespace-nowrap");
+    stTd.appendChild(makeStatusBadge(r.validation_status || "unchecked"));
     tr.appendChild(stTd);
-    tr.appendChild(el("td", null, `${r.latency_ms ?? 0} ms`));
+
+    // Độ trễ
+    tr.appendChild(
+      el(
+        "td",
+        "px-gutter-lg py-gutter-md font-mono text-mono-xs text-light-on-surface-variant text-right tabular-nums whitespace-nowrap",
+        `${Number(r.latency_ms ?? 0).toLocaleString("en-US")} ms`
+      )
+    );
+
     tbody.appendChild(tr);
   });
 }
@@ -340,9 +589,14 @@ document.getElementById("filterForm").addEventListener("submit", (e) => {
   loadSearch();
 });
 
+document.getElementById("filterForm").addEventListener("reset", () => {
+  setTimeout(loadSearch, 0);
+});
+
 document.getElementById("exportJsonBtn").addEventListener("click", () => {
   window.location.href = `/api/export?format=json&${buildFilterQuery()}`;
 });
+
 document.getElementById("exportCsvBtn").addEventListener("click", () => {
   window.location.href = `/api/export?format=csv&${buildFilterQuery()}`;
 });
