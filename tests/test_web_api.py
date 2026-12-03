@@ -171,6 +171,34 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(r_home.status_code, 200)
         self.assertIn("ProjectNLP", r_home.text)
 
+    def test_ocr_endpoint_gemini_vision(self):
+        r_bad = httpx.post(f"{self.base}/api/ocr", json={"image_base64": ""}, timeout=5)
+        self.assertEqual(r_bad.status_code, 400)
+
+        mock_ocr = {"text": "MINIMART\nTong cong: 50.000d", "model_version": "gemini-2.5-flash", "latency_ms": 320}
+        with patch("app.gemini_ocr", return_value=mock_ocr):
+            r_ok = httpx.post(
+                f"{self.base}/api/ocr",
+                json={"image_base64": "data:image/png;base64,iVBORw0KGgo=", "provider": "gemini"},
+                timeout=5,
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            data = r_ok.json()
+            self.assertEqual(data["text"], "MINIMART\nTong cong: 50.000d")
+            self.assertEqual(data["engine"], "vision_api")
+            self.assertEqual(data["provider"], "gemini")
+
+        mock_ds_ocr = {"text": "VINMART\nTong: 99.000", "model_version": "deepseek-vl2", "latency_ms": 410}
+        with patch("app.deepseek_ocr", return_value=mock_ds_ocr):
+            r_ds = httpx.post(
+                f"{self.base}/api/ocr",
+                json={"image_base64": "data:image/png;base64,iVBORw0KGgo=", "provider": "deepseek"},
+                timeout=5,
+            )
+            self.assertEqual(r_ds.status_code, 200)
+            self.assertEqual(r_ds.json()["provider"], "deepseek")
+            self.assertEqual(r_ds.json()["text"], "VINMART\nTong: 99.000")
+
 
 if __name__ == "__main__":
     unittest.main()

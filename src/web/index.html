@@ -172,9 +172,9 @@ globalThis.tailwind.config = {
                   <input id="txtFileInput" type="file" accept=".txt" hidden />
                 </label>
                 <label class="cursor-pointer inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low transition-colors duration-state-change focus-within:ring-2 focus-within:ring-light-primary whitespace-nowrap">
-                  <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant" aria-hidden="true">image</span>
-                  <span>Xem trước ảnh</span>
-                  <input id="imgFileInput" type="file" accept=".jpg,.jpeg,.png" hidden />
+                  <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant" aria-hidden="true">document_scanner</span>
+                  <span>Tải ảnh (OCR)</span>
+                  <input id="imgFileInput" type="file" accept=".jpg,.jpeg,.png,.webp" hidden />
                 </label>
                 <button id="clearInputBtn" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary whitespace-nowrap">
                   Xoá trắng
@@ -182,8 +182,26 @@ globalThis.tailwind.config = {
               </div>
             </div>
 
-            <div id="imagePreviewWrap" class="hidden rounded border border-light-outline-variant bg-light-surface-container-low p-gutter-sm flex justify-center">
-              <img id="imagePreview" alt="Xem trước hoá đơn" class="max-h-64 rounded object-contain" />
+            <div id="imagePreviewWrap" class="hidden rounded border border-light-outline-variant bg-light-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                <div class="flex flex-wrap items-center gap-gutter-sm">
+                  <select id="ocrProviderSelect" aria-label="Model Vision OCR" class="rounded border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-1 font-body text-body-sm text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+                    <option value="gemini" selected>OCR: Gemini Vision</option>
+                    <option value="deepseek">OCR: DeepSeek Vision</option>
+                  </select>
+                  <button id="runOcrBtn" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-1 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container disabled:opacity-60 transition-colors duration-state-change whitespace-nowrap">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">document_scanner</span>
+                    <span>Chạy lại OCR</span>
+                  </button>
+                  <span id="ocrStatus" class="font-body text-body-sm text-light-on-surface-variant tabular-nums"></span>
+                </div>
+                <button id="removeImgBtn" type="button" title="Đóng ảnh" class="inline-flex items-center justify-center p-1 rounded text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+                </button>
+              </div>
+              <div class="flex justify-center bg-light-surface-container-lowest rounded border border-light-outline-variant p-gutter-xs">
+                <img id="imagePreview" alt="Xem trước hoá đơn" class="max-h-64 rounded object-contain" />
+              </div>
             </div>
 
             <textarea id="rawText" rows="12" placeholder="Dán văn bản OCR hoá đơn (tiếng Việt hoặc tiếng Anh) vào đây..." class="w-full rounded border border-light-outline-variant bg-light-surface-container-low/50 p-gutter-md font-mono text-mono-sm text-light-on-surface placeholder:text-light-outline focus:bg-light-surface-container-lowest focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none transition-colors duration-state-change resize-y"></textarea>

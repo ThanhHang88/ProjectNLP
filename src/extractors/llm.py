@@ -208,6 +208,66 @@ def gemini_extract(text, model="gemini-3.5-flash", fewshot=None, max_retries=6):
     raise RuntimeError(f"Gemini thất bại sau {max_retries} lần thử")
 
 
+OCR_PROMPT = (
+    "Transcribe ALL visible text on this receipt image verbatim, "
+    "preserving line breaks and reading order (top to bottom, left to right). "
+    "Do not translate, summarize, or add commentary. Output plain text only."
+)
+
+
+def gemini_ocr(image_base64, mime_type="image/jpeg", model=None, timeout_s=45):
+    """Đọc văn bản OCR từ ảnh hoá đơn (base64 hoặc data URL) bằng Gemini Vision API."""
+    if not image_base64 or not isinstance(image_base64, str):
+        raise ValueError("Thiếu dữ liệu ảnh base64.")
+
+    raw_b64 = image_base64.strip()
+    if raw_b64.startswith("data:") and ";base64," in raw_b64:
+        header, raw_b64 = raw_b64.split(";base64,", 1)
+        detected_mime = header[5:].strip()
+        if detected_mime:
+            mime_type = detected_mime
+
+    model_name = model or _env_opt("GEMINI_OCR_MODEL", "gemini-3.5-flash-lite")
+    api_key = _api_key()
+    body = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {"inline_data": {"mime_type": mime_type, "data": raw_b64}},
+                    {"text": OCR_PROMPT},
+                ],
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0,
+            "maxOutputTokens": 4096,
+            "thinkingConfig": {"thinkingLevel": THINKING_LEVEL},
+        },
+    }
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+    t0 = time.perf_counter()
+    try:
+        r = httpx.post(GEMINI_URL.format(model=model_name), json=body, headers=headers, timeout=timeout_s)
+    except httpx.TransportError as e:
+        raise RuntimeError(f"Lỗi kết nối Gemini Vision ({type(e).__name__}): {e}") from e
+
+    if r.status_code >= 400:
+        raise RuntimeError(f"Gemini Vision {r.status_code}: {r.text[:300]}")
+
+    data = r.json()
+    if not data.get("candidates"):
+        reason = data.get("promptFeedback", {}).get("blockReason", "NO_CANDIDATES")
+        raise RuntimeError(f"Gemini Vision không trả về kết quả ({reason}).")
+
+    text = "".join(p.get("text", "") for p in data["candidates"][0]["content"].get("parts", [])).strip()
+    return {
+        "text": text,
+        "model_version": data.get("modelVersion", model_name),
+        "latency_ms": int((time.perf_counter() - t0) * 1000),
+    }
+
+
 # ------------------------------------------------------------------ Groq (API, OpenAI-compatible)
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -288,6 +348,51 @@ def _deepseek_config(model=None):
     else:
         resolved_model = _env_opt("DEEPSEEK_MODEL") or model or "deepseek-chat"
     return url, resolved_model
+
+
+def deepseek_ocr(image_base64, mime_type="image/jpeg", model=None, timeout_s=45):
+    """Đọc văn bản OCR từ ảnh hoá đơn bằng DeepSeek / OpenAI-compatible Vision API."""
+    if not image_base64 or not isinstance(image_base64, str):
+        raise ValueError("Thiếu dữ liệu ảnh base64.")
+
+    data_url = image_base64.strip()
+    if not data_url.startswith("data:"):
+        data_url = f"data:{mime_type};base64,{data_url}"
+
+    url, resolved_model = _deepseek_config(model or _env_opt("DEEPSEEK_OCR_MODEL"))
+    body = {
+        "model": resolved_model,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": OCR_PROMPT},
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                ],
+            }
+        ],
+        "temperature": 0,
+        "max_tokens": 4096,
+    }
+    headers = {"Authorization": f"Bearer {_env('DEEPSEEK_API_KEY')}"}
+    t0 = time.perf_counter()
+    try:
+        r = httpx.post(url, json=body, headers=headers, timeout=timeout_s)
+    except httpx.TransportError as e:
+        raise RuntimeError(f"Lỗi kết nối DeepSeek Vision ({type(e).__name__}): {e}") from e
+
+    if r.status_code == 402:
+        raise RuntimeError("DeepSeek: tài khoản hết tiền (402 Insufficient Balance)")
+    if r.status_code >= 400:
+        raise RuntimeError(f"DeepSeek Vision {r.status_code}: {r.text[:300]}")
+
+    data = r.json()
+    text = (data["choices"][0]["message"].get("content") or "").strip()
+    return {
+        "text": text,
+        "model_version": data.get("model", resolved_model),
+        "latency_ms": int((time.perf_counter() - t0) * 1000),
+    }
 
 
 def deepseek_extract(text, model="deepseek-chat", fewshot=None, max_retries=6, timeout_s=180):

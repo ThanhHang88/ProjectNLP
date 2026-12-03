@@ -143,12 +143,14 @@ document.getElementById("clearInputBtn").addEventListener("click", () => {
   state.imageBase64 = null;
   state.sourceType = "upload_text";
   document.getElementById("rawText").value = "";
+  document.getElementById("imgFileInput").value = "";
   document.getElementById("imagePreviewWrap").classList.add("hidden");
+  document.getElementById("ocrStatus").textContent = "";
   document.getElementById("jobStatus").textContent = "";
   renderEmptyResults("Chưa có kết quả. Nhập văn bản hoá đơn và bấm Trích rút thông tin.");
 });
 
-// File uploads (.txt & image preview base64)
+// File uploads (.txt & image OCR via Tesseract.js)
 document.getElementById("txtFileInput").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -156,6 +158,56 @@ document.getElementById("txtFileInput").addEventListener("change", async (e) => 
   state.sourceType = "upload_text";
   document.getElementById("rawText").value = await file.text();
 });
+
+function setOcrStatus(text, tone = "neutral") {
+  const elStatus = document.getElementById("ocrStatus");
+  elStatus.textContent = text;
+  elStatus.className = "font-body text-body-sm tabular-nums";
+  if (tone === "success") elStatus.classList.add("text-success");
+  else if (tone === "error") elStatus.classList.add("text-light-error");
+  else elStatus.classList.add("text-light-on-surface-variant");
+}
+
+async function runVisionOcr(imageDataUrl) {
+  if (!imageDataUrl) return;
+
+  const ocrBtn = document.getElementById("runOcrBtn");
+  const extractBtn = document.getElementById("runExtractBtn");
+  const provider = document.getElementById("ocrProviderSelect").value || "gemini";
+  const providerLabel = provider === "deepseek" ? "DeepSeek Vision" : "Gemini Vision";
+
+  ocrBtn.disabled = true;
+  extractBtn.disabled = true;
+  setOcrStatus(`Đang đọc ảnh bằng ${providerLabel}...`);
+
+  try {
+    const res = await fetch("/api/ocr", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image_base64: imageDataUrl, provider }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setOcrStatus(data.error || `Lỗi OCR ${providerLabel}`, "error");
+      return;
+    }
+    const text = (data.text || "").trim();
+    document.getElementById("rawText").value = text;
+    if (text) {
+      setOcrStatus(
+        `Hoàn tất OCR [${data.model_version}] (${text.length} ký tự · ${data.latency_ms} ms)`,
+        "success"
+      );
+    } else {
+      setOcrStatus("Không nhận diện được chữ từ ảnh.", "error");
+    }
+  } catch (err) {
+    setOcrStatus(`Lỗi kết nối OCR: ${err.message}`, "error");
+  } finally {
+    ocrBtn.disabled = false;
+    extractBtn.disabled = false;
+  }
+}
 
 document.getElementById("imgFileInput").addEventListener("change", (e) => {
   const file = e.target.files[0];
@@ -167,8 +219,21 @@ document.getElementById("imgFileInput").addEventListener("change", (e) => {
     state.imageBase64 = reader.result;
     document.getElementById("imagePreview").src = reader.result;
     document.getElementById("imagePreviewWrap").classList.remove("hidden");
+    runVisionOcr(reader.result);
   };
   reader.readAsDataURL(file);
+});
+
+document.getElementById("runOcrBtn").addEventListener("click", () => {
+  runVisionOcr(state.imageBase64);
+});
+
+document.getElementById("removeImgBtn").addEventListener("click", () => {
+  state.imageBase64 = null;
+  state.sourceType = "upload_text";
+  document.getElementById("imgFileInput").value = "";
+  document.getElementById("imagePreviewWrap").classList.add("hidden");
+  setOcrStatus("");
 });
 
 // Extract & Polling
@@ -399,6 +464,7 @@ function renderJobResults(job, rawText) {
           raw_text: rawText,
           lang: r.lang,
           source_type: state.sourceType,
+          ocr_engine: state.sourceType === "upload_image" ? "vision_api" : "manual",
           method: r.requested_method,
           fields: r.fields,
           final_fields: finalFields,

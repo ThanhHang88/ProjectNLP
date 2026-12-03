@@ -26,6 +26,7 @@ from db import (  # noqa: E402
     save_extraction,
     save_human_review,
 )
+from extractors.llm import ConfigurationError, deepseek_ocr, gemini_ocr  # noqa: E402
 from schema import FIELDS  # noqa: E402
 from service import InputValidationError, extract_with_pipeline  # noqa: E402
 from validator import validate_semantics  # noqa: E402
@@ -386,6 +387,35 @@ class InvoiceHandler(BaseHTTPRequestHandler):
             return self._send_json({"error": str(e)}, status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
         except Exception as e:
             return self._send_json({"error": f"JSON không hợp lệ: {e}"}, status=HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/ocr":
+            image_b64 = payload.get("image_base64") or ""
+            provider = (payload.get("provider") or "gemini").strip().lower()
+            if not image_b64.strip():
+                return self._send_json(
+                    {"error": "Thiếu dữ liệu ảnh (image_base64)."},
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+            if provider not in ("gemini", "deepseek"):
+                return self._send_json(
+                    {"error": f"OCR provider không hỗ trợ: {provider}"},
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+            try:
+                res = deepseek_ocr(image_b64) if provider == "deepseek" else gemini_ocr(image_b64)
+            except ConfigurationError as e:
+                return self._send_json({"error": str(e)}, status=HTTPStatus.BAD_REQUEST)
+            except Exception as e:
+                return self._send_json({"error": str(e)}, status=HTTPStatus.BAD_GATEWAY)
+            return self._send_json(
+                {
+                    "text": res["text"],
+                    "model_version": res["model_version"],
+                    "latency_ms": res["latency_ms"],
+                    "engine": "vision_api",
+                    "provider": provider,
+                }
+            )
 
         if path == "/api/extract":
             raw_text = payload.get("raw_text", "")
