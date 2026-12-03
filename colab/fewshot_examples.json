@@ -1,0 +1,62 @@
+{
+  "sroie": [
+    {
+      "id": "sroie/X51006620186",
+      "dataset": "sroie",
+      "lang": "en",
+      "split": "train",
+      "image_path": "data/raw/sroie/SROIE2019/train/img/X51006620186.jpg",
+      "text": "MR. D.I.Y. (M) SDN BHD\nCO-REG:860671-D\nLOT 1851-A & 1851-B, JALAN KPB 6,\nKAWASAN PERINDUSTRIAN BALAKONG,\n43300 SERI KEMBANGAN, SELANGOR\n(GST ID NO :000306020352)\n(SELAYANG MALL)\n-TAX INVOICE-\nBISCUIT CONTAINER 1087S *S\nIE51/3-61/ - 24\n8800170 4 X 8.90 35.60\n12 COLORS GOLD DUST *S\nOA13 - 12/312\n9044944 1 X 5.90 5.90\nHANGER CL45-Y5S *S\nBE32-51-71 - 2/24\n9064123 2 X 7.50 15.00\nDENTAL FLOSS 2PCS FH01-2Y#*VS *S\nMG22 - 12/576\n9068764 1 X 2.50 2.50\nSEAL PLASTIC 18PCS B7 13.8CM*9.8CM*V *S\nMH11/2 - 10/240\n9068369 1 X 2.90 2.90\nCURTAIN BAR-70CM *S\nJD32 - 100\n9063983 2 X 3.10 6.20\nITEM(S) : 6 QTY(S) : 11\nTOTAL INCL. GST@6% RM 68.10\nCASH RM 100.10\nCHANGE RM 32.00\nGST @6% INCLUDED IN TOTAL RM 3.85\n22-04-16 12:01 SH01 ZJ08 T3 R000302998\nOPERATOR SLC - EALIL ARASI\nEXCHANGE ARE ALLOWED WITHIN\n3 DAY WITH RECEIPT.\nSTRICTLY NO CASH REFUND.",
+      "gold": {
+        "seller": "MR. D.I.Y. (M) SDN BHD",
+        "address": "LOT 1851-A & 1851-B, JALAN KPB 6, KAWASAN PERINDUSTRIAN BALAKONG, 43300 SERI KEMBANGAN, SELANGOR",
+        "date": "22-04-16",
+        "total": "RM 68.10"
+      }
+    },
+    {
+      "id": "sroie/X51006913074",
+      "dataset": "sroie",
+      "lang": "en",
+      "split": "train",
+      "image_path": "data/raw/sroie/SROIE2019/train/img/X51006913074.jpg",
+      "text": "TAX INVOICE\nDONINO'S PIZZA\nGST REF NO : 001694261248\nDOMINO'S PIZZA TAMAN UNIVERSITI\n30, JLN KEBUDAYAAN 7, TMN UNIVERSITI\n81300 SKUDAI, JOHOR\nPAY BY : CASH\nCARRY OUT NOW\n:WEB_30503\n: 1131 BY\nORDER\n:08/05/18\n: 10:52:09 DATE\nORDER TIME\nNAME: MS JOAN WONG\nPICKUP TIME: 11:07:09\nCOUPON DISC PRICE\nQTY MENU DESC\n15.60\n6\"HT (KB) WTUE1A-I\n1\n8.90 15.60\nTOTAL ITEMS :\n15.60\nSUB-TOTAL :\n8.90\nCOUPON DISCOUNT :\n6.70\nGRAND TOTAL :\n50.00\nPAYMENT :\n43.30\nCHANGE DUE :\n0.38\n*6% GST INCLUDED :\nSUPPORT OUR SMILE CAMPAIGN : )\nDID WE SMILE AT YOU?\nLET US KNOW AT\nWWW.DOMINOS.COM.MY/SMILE AND\nRECEIVE A 30% OFF SIDE ITEM E-COUPON\nUPON SURVEY SUBMISSION\nSURVEY CODE: WBE080740082052\nTHANK YOU FOR VISITING DOMINO'S.\nPLEASE COME AGAIN!\n1 - 3 0 0 - 8 8 8 - 3 3 3\nWWW.DOMINOS.COM.MY\nWE ARE COMPLIANT TO THE PDPA 2010.\nVISIT WWW.DOMINOS. .MY/TERMS\nTO VIEW OUR PERSONAL DATA\nPROTECTION\nOV BY\nHD\nDOMMAL FOOD OE\n060- 1 1\nCO. NC.",
+      "gold": {
+        "seller": "DOMINO'S PIZZA TAMAN UNIVERSITI",
+        "address": "30, JLN KEBUDAYAAN 7, TMN UNIVERSITI 81300 SKUDAI, JOHOR",
+        "date": "08/05/18",
+        "total": "6.70"
+      }
+    }
+  ],
+  "mcocr": [
+    {
+      "id": "mcocr/mcocr_public_145014iriei",
+      "dataset": "mcocr",
+      "lang": "vi",
+      "split": "train",
+      "image_path": "data/raw/mcocr/kie_data/kie_data/images/mcocr_public_145014iriei.jpg",
+      "text": "Viêm mọ\nĐiểm hiệt\nHạng hiện\nGiá trị thua\nSố GD:000\nMINIMART ANAN Xn cám\nChợ Sũi Pho Thị Gia Lâm\nTen\nHÓA ĐƠN BÁN HÀNG\nTên hàng SL ĐVT Đơn giá, Thành tiền\n29100926000 Thạch rau câu Long Hải vì 5 NT\n8,000 16,000\n29100037000 Bánh Custas 6p 138g NT\ngot 28,000 28,000\n8936036020137 Bánh Custas 12p NT\n50,000 50,000\n8938502587373 kẹo lạc, dồi vừng slu châu, NT\n15,000 60,000\n291009220000 Thạch joy VF hoa quả 800g NT\n20,000 20,000\n8934609105762 kẹo bibica chewgum gói 270g No\n22,000 22,000\n8935001714248 kẹo sửa alpenliebe 360g NT\n28,000 28,000\n8936036026191 bánh gạo an gói 151g N0\nGOI 15,000 30,000\n291009270000 Thạch sửa chua vf,odeli 1k NT\nGO1 30,000 30,000\n8850632105435 keo chanh muối vitamin c Th No\n16,000 16,000\n29101607000 xúc xích cp 8,10 dài NT\n46,000 92,000\nTổng số: 392,000\nTổng cộng: 502,000\nTiến khách trả:\n110,000\nTiền trả lại VND:\nSố GD.000AB212008004248 Ngày: 17/082020-18.9\nThu ngân: BH2\nXin cám an và hơn gọp lại quy khách 1",
+      "gold": {
+        "seller": "MINIMART ANAN",
+        "address": "Chợ Sủi, Phố Thị, Gia Lâm",
+        "date": "Ngày: 17/08/2020 - 18:39",
+        "total": "392.000"
+      }
+    },
+    {
+      "id": "mcocr/mcocr_public_145014kuxpu",
+      "dataset": "mcocr",
+      "lang": "vi",
+      "split": "train",
+      "image_path": "data/raw/mcocr/kie_data/kie_data/images/mcocr_public_145014kuxpu.jpg",
+      "text": "PHÓ MÔ\nTổ 7 khu Tân Lập 4 - P. Cẩm Thủy -\nTp. Cẩm Phá - Quảng Ninh\nĐT: 0858.931.931\nHÓA ĐƠN BÁN HÀNG\nSố : HD110820-0036 - Bản: B.32[A]\n11/08/2020 - 20:49\nKhách hàng:\nSĐT\nĐịa chỉ:\nĐơn gia Thành tiền\nSữa chua Chanh leo Tràn châu trắng\n30,000 30,000\nSữa chua việt quát\n25,000 25,000\nSữa Chua Trần Cháu\n25,000 25,000\nCộng tiền hàng: 80,000\nChiết khấu:\nTổng cộng: 80,000\nTiền khách đưa 80,000\nTiền thừa\nTám mưoi nghìn đồng chẫn\nThì Cảm on và hẹn gặp lại[\nPowered by POS365.VN\n000\nSamsung Triple Camera\nChụp bằng Galaxy M21",
+      "gold": {
+        "seller": "PHÓ MỎ",
+        "address": "Tp. Cẩm Phả - Quảng Ninh Tổ 7 khu Tân Lập 4 - P Cẩm Thủy",
+        "date": "11/08/2020 - 20:49",
+        "total": "80,000"
+      }
+    }
+  ]
+}

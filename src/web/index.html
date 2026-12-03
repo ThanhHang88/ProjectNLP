@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProjectNLP — Trích rút & Quản lý Hoá đơn</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">ProjectNLP v2</span>
+      <h1>Hệ thống Trích rút Thông tin Hoá đơn</h1>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="extract" type="button">1. Trích rút tài liệu mới</button>
+      <button class="tab-btn" data-tab="search" type="button">2. Tra cứu &amp; Quản lý CSDL</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: TRÍCH RÚT TÀI LIỆU MỚI -->
+    <section id="tab-extract" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Đầu vào tài liệu</h2>
+            <div class="sample-picker">
+              <select id="sampleSelect">
+                <option value="">-- Demo mẫu test (dry-run an toàn) --</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="demoBanner" class="banner banner-info hidden">
+            Đang ở chế độ <strong>Demo Benchmark (Dry-run)</strong>: kết quả không được ghi đè vào <code>extractions</code>.
+            <button id="clearDemoBtn" class="btn btn-sm" type="button">Chuyển sang tài liệu mới</button>
+          </div>
+
+          <div class="upload-row">
+            <label class="file-btn">
+              Tải file .txt
+              <input id="txtFileInput" type="file" accept=".txt" hidden />
+            </label>
+            <label class="file-btn">
+              Xem trước ảnh (.jpg/.png)
+              <input id="imgFileInput" type="file" accept=".jpg,.jpeg,.png" hidden />
+            </label>
+            <button id="clearInputBtn" class="btn btn-sm" type="button">Xoá trắng</button>
+          </div>
+
+          <div id="imagePreviewWrap" class="image-preview-wrap hidden">
+            <img id="imagePreview" alt="Xem trước hoá đơn" />
+          </div>
+
+          <label for="rawText" class="field-label">Văn bản OCR hoá đơn</label>
+          <textarea id="rawText" rows="12" placeholder="Dán văn bản OCR hoá đơn (tiếng Việt hoặc tiếng Anh) vào đây..."></textarea>
+
+          <div class="controls-grid">
+            <div>
+              <label for="modeSelect" class="field-label">Chế độ chạy</label>
+              <select id="modeSelect">
+                <option value="single">Đơn lẻ (1 phương pháp)</option>
+                <option value="compare">So sánh API vs Local (DeepSeek FS vs Qwen2.5-3B)</option>
+              </select>
+            </div>
+            <div id="methodWrap">
+              <label for="methodSelect" class="field-label">Phương pháp</label>
+              <select id="methodSelect">
+                <option value="deepseek-fs">DeepSeek Few-shot (API)</option>
+                <option value="deepseek-zs">DeepSeek Zero-shot (API)</option>
+                <option value="qwen2.5-3b">Qwen2.5-3B (Ollama Local)</option>
+                <option value="regex">Regex Baseline</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <label class="checkbox-label">
+              <input id="fallbackToggle" type="checkbox" checked />
+              Bật Fallback tự động (API → Qwen-3B → Regex)
+            </label>
+            <label class="checkbox-label">
+              <input id="repairToggle" type="checkbox" checked />
+              Tự sửa JSON lỗi (tối đa 1 lần)
+            </label>
+          </div>
+
+          <div class="action-row">
+            <button id="runExtractBtn" class="btn btn-primary" type="button">Trích rút thông tin</button>
+            <span id="jobStatus" class="status-text"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Kết quả &amp; Kiểm duyệt (Human-in-the-loop)</h2>
+          </div>
+          <div id="resultsContainer" class="results-empty">
+            Chưa có kết quả. Nhập văn bản hoá đơn và bấm <strong>Trích rút thông tin</strong>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TRA CỨU & QUẢN LÝ CSDL -->
+    <section id="tab-search" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>Tra cứu Hoá đơn trong <code>invoices.db</code></h2>
+          <div class="export-btns">
+            <button id="exportJsonBtn" class="btn btn-sm" type="button">Xuất JSON</button>
+            <button id="exportCsvBtn" class="btn btn-sm" type="button">Xuất CSV</button>
+          </div>
+        </div>
+
+        <form id="filterForm" class="filter-grid">
+          <input id="fSeller" type="text" placeholder="Tìm theo tên cửa hàng (seller)..." />
+          <select id="fDataset">
+            <option value="">Tất cả dataset</option>
+            <option value="custom">custom (người dùng)</option>
+            <option value="sroie">sroie</option>
+            <option value="mcocr">mcocr</option>
+          </select>
+          <select id="fMethod">
+            <option value="">Tất cả method</option>
+            <option value="deepseek-fs">deepseek-fs</option>
+            <option value="deepseek-zs">deepseek-zs</option>
+            <option value="qwen2.5-3b">qwen2.5-3b</option>
+            <option value="qwen2.5-7b">qwen2.5-7b</option>
+            <option value="regex">regex</option>
+          </select>
+          <select id="fStatus">
+            <option value="">Tất cả trạng thái</option>
+            <option value="valid">valid</option>
+            <option value="warning">warning</option>
+            <option value="invalid">invalid</option>
+          </select>
+          <select id="fCurrency">
+            <option value="">Tất cả tiền tệ</option>
+            <option value="VND">VND</option>
+            <option value="MYR">MYR</option>
+            <option value="UNKNOWN">UNKNOWN</option>
+          </select>
+          <input id="fDateFrom" type="date" title="Từ ngày (date_iso)" />
+          <input id="fDateTo" type="date" title="Đến ngày (date_iso)" />
+          <input id="fMinTotal" type="number" step="any" placeholder="Tiền từ..." />
+          <input id="fMaxTotal" type="number" step="any" placeholder="Tiền đến..." />
+          <button class="btn btn-primary" type="submit">Lọc dữ liệu</button>
+        </form>
+
+        <div id="statsBar" class="stats-bar"></div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID / Nguồn</th>
+                <th>Method</th>
+                <th>Seller</th>
+                <th>Date (ISO)</th>
+                <th>Total</th>
+                <th>Trạng thái</th>
+                <th>Độ trễ</th>
+              </tr>
+            </thead>
+            <tbody id="searchTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
