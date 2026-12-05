@@ -44,8 +44,9 @@
 |5.2. Kết quả tổng thể.................................................................................................14|
 |5.3. Kết quả theo từng trường...................................................................................15|
 |5.4. API so với mô hình công khai............................................................................16|
-|5.5. Zero-shot so với few-shot...................................................................................17|
-|5.6. Tiếng Anh so với tiếng Việt...............................................................................17|
+|5.5. Kiểm định thống kê, Tập con sạch MC-OCR & Đánh giá bộ Validator..........16|
+|5.6. Zero-shot so với few-shot...................................................................................17|
+|5.7. Tiếng Anh so với tiếng Việt...............................................................................17|
 |CHƯƠNG 6. PHÂN TÍCH LỖI....................................................................................18|
 |6.1. Các nhóm lỗi chính............................................................................................18|
 |6.2. Một lỗi của chính hệ thống đánh giá..................................................................19|
@@ -268,7 +269,7 @@ Các trường được giữ ở dạng chuỗi "như in trên hoá đơn" đ�
 
 ## **4.4. Cơ sở dữ liệu SQLite** 
 
-Cơ sở dữ liệu `invoices.db` gồm 3 bảng. Mọi phương pháp ghi vào cùng bảng `extractions` , nên việc đánh giá chỉ là một câu lệnh JOIN với bảng `gold` . Ràng buộc UNIQUE(doc_id, method) cho phép chạy lại thí nghiệm mà không gọi lại API cho các hoá đơn đã xử lý (cache), rất quan trọng khi bị gián đoạn mạng hoặc giới hạn lượt gọi. 
+Cơ sở dữ liệu `invoices.db` (chế độ WAL, có đánh chỉ mục cho `dataset/split`, `method`, `date_iso`, `total_num`, `currency`, `validation_status`) gồm **4 bảng**. Mọi phương pháp ghi vào cùng bảng `extractions`, nên việc đánh giá chỉ là một câu lệnh JOIN với bảng `gold`. Ràng buộc `UNIQUE(doc_id, method)` cho phép chạy lại thí nghiệm mà không gọi lại API cho các hoá đơn đã xử lý (cache), rất quan trọng khi bị gián đoạn mạng hoặc giới hạn lượt gọi. Ngoài ra, hệ thống còn lưu các trường chuẩn hoá (`date_iso`, `total_num`, `currency`), trạng thái kiểm tra (`validation_status`), thông tin sửa tay của người dùng (`final_*`, `reviewed`) và log lỗi vào bảng `extraction_errors`. 
 
 ```
 -- Ví dụ truy vấn: các hoá đơn > 500.000đ của một cửa hàng, theo kết quả
@@ -288,7 +289,8 @@ WHERE e.method = 'deepseek-fs' AND d.dataset = 'mcocr' AND e.seller LIKE
 |---|---|---|
 |documents|id, dataset, lang, split, image_path, raw_text|Hoá đơn và text OCR đầu vào|
 |gold|doc_id, seller, address, date, total|Nhãn chuẩn của bộ dữ liệu|
-|extractions|doc_id, method, model_version, seller,<br>address, date, total, raw_output, valid_json,<br>latency_ms, tokens_in, tokens_out|Kết quả của từng phương pháp,<br>kèm chi phí và thời gian|
+|extractions|doc_id, method, model_version, seller,<br>address, date, total, final_*, reviewed,<br>date_iso, total_num, currency, validation_status,<br>raw_output, valid_json, latency_ms, tokens_in, tokens_out|Kết quả trích rút, bản sửa tay,<br>giá trị chuẩn hoá, chi phí và độ trễ|
+|extraction_errors|doc_id, requested_method, actual_method,<br>error_type, error_message, created_at|Nhật ký lỗi & fallback khi gọi mô hình|
 
 
 
@@ -401,11 +403,11 @@ _Hình 5.4. Đánh đổi giữa chất lượng (Macro-F1) và thời gian xử
 
 API cho chất lượng cao nhất và nhanh nhất (khoảng 1 giây/hoá đơn), không cần phần cứng mạnh. Mô hình công khai 7B trên GPU đạt chất lượng **gần bằng API zeroshot** trên SROIE (88.4% so với 88.9%) và giữ dữ liệu trong hạ tầng của người dùng – phù hợp với hoá đơn chứa thông tin nhạy cảm. Mô hình 3B chạy được trên laptop không GPU nhưng chậm (~23 giây/hoá đơn) và kém hơn rõ rệt ở seller/address. Nhờ ràng buộc theo JSON Schema (Ollama) và JSON mode (DeepSeek), **100% đầu ra là JSON hợp lệ** ở mọi mô hình. 
 
-## **5.5. Zero-shot so với few-shot** 
+## **5.6. Zero-shot so với few-shot** 
 
 Thêm hai ví dụ (few-shot) tăng Macro-F1 của DeepSeek từ 88.9% lên 92.0% (SROIE) và từ 64.9% lên 69.6% (MC-OCR). Mức tăng tập trung ở _seller_ : SROIE 70.0% → 81.8%, MC-OCR 65.3% → 72.0%. Lý do: ví dụ giúp mô hình học **quy ước gán nhãn** của từng bộ dữ liệu (SROIE bỏ mã số đăng ký công ty như "(519537-X)"; MCOCR dùng tên pháp nhân). Chi phí là số token đầu vào tăng khoảng 2.9 lần (516 → 1518 token/hoá đơn). 
 
-## **5.6. Tiếng Anh so với tiếng Việt** 
+## **5.7. Tiếng Anh so với tiếng Việt** 
 
 Cùng một phương pháp, kết quả trên MC-OCR thấp hơn SROIE khoảng 20–27 điểm Macro-F1. Nguyên nhân chính không nằm ở khả năng hiểu tiếng Việt của mô hình mà ở **dữ liệu** : (1) text MC-OCR là OCR máy, có lỗi dấu và ký tự, trong khi so sánh exact match đòi hỏi khớp từng ký tự với nhãn đã được người sửa; (2) quy ước gán nhãn đặc thù (VinCommerce, gộp chữ logo vào tên); (3) nhiễu nhãn (Chương 6); (4) ảnh chụp bằng điện thoại, nghiêng, mờ. Soft Macro-F1 thu hẹp khoảng cách (DeepSeek few-shot: 76.6% so với 93.9%). 
 
@@ -470,7 +472,7 @@ Bài học: với API, chi phí thực sự không chỉ là tiền token mà c�
 
 - **Kiểm tra dữ liệu đa tầng (`src/validator.py`):** Kiểm tra đầu vào theo ngân sách token từng mô hình + nhận diện ngôn ngữ (`vi`/`en`); kiểm tra schema thuần Python (không phụ thuộc `rpds-py` để tránh bị Windows 11 Smart App Control chặn DLL); kiểm tra ngữ nghĩa (`datetime.date` bắt ngày bất hợp lệ, tách tiền tệ `VND`/`MYR`, đối chiếu mờ `rapidfuzz` chống hallucination).
 - **Cơ chế chịu lỗi & Fallback (`src/extractors/llm.py`, `src/service.py`):** Kiểm tra `.env`, `check_ollama_health()` (timeout 2s), retry lỗi mạng tạm thời, tự sửa JSON lỗi tối đa 1 lần (`repair_json_extract`), và chuỗi Fallback có kiểm soát (`DeepSeek API` → `Qwen2.5-3B` → `Regex`) cho luồng realtime UI; mọi lỗi ghi vào bảng `extraction_errors`.
-- **Web UI tinh gọn (`src/app.py`, `src/web/`):** Server thuần Python chỉ bind `127.0.0.1`, xử lý bất đồng bộ qua `ThreadPoolExecutor` + Polling (`/api/jobs/<id>`), hỗ trợ Human-in-the-loop (lưu bản sửa tay vào `final_*` với `reviewed = 1`), tra cứu SQL tách tổng tiền theo từng `currency`, xuất JSON/CSV và bảo toàn benchmark hai chiều (`split = 'user'` và chế độ dry-run cho mẫu `test`).
+- **Web UI tinh gọn (`src/app.py`, `src/web/`):** Server thuần Python chỉ bind `127.0.0.1`, xử lý bất đồng bộ qua `ThreadPoolExecutor` + Polling (`/api/jobs/<id>`), hỗ trợ OCR ảnh trực tiếp qua Vision API (`/api/ocr` với Gemini Vision / DeepSeek), Human-in-the-loop (lưu bản sửa tay vào `final_*` với `reviewed = 1`), tra cứu SQL có phân trang (`page`/`limit`, tuỳ chọn `20/50/100` dòng/trang) kèm thống kê tách tổng tiền theo từng `currency`, xuất toàn bộ kết quả khớp bộ lọc ra JSON/CSV (`/api/export`) và bảo toàn benchmark hai chiều (`split = 'user'` và chế độ dry-run cho mẫu `test`).
 
 ## **7.3. Giới hạn nghiên cứu**
 
@@ -503,7 +505,7 @@ Bài học: với API, chi phí thực sự không chỉ là tiền token mà c�
 
 - Chọn ví dụ few-shot động theo độ tương đồng (retrieval), tự đánh giá độ tin cậy để chuyển các trường hợp khó cho người kiểm tra. 
 
-- Xây dựng giao diện demo (Streamlit): tải ảnh/text → JSON → lưu SQLite → tra cứu. 
+- Mở rộng giao diện web hiện có sang triển khai đa người dùng, phân quyền/xác thực tài khoản và tích hợp API trực tiếp vào phần mềm kế toán/ERP. 
 
 21 
 
@@ -582,13 +584,14 @@ ProjectNLP/
 ├── src/export_for_colab.py, import_colab_results.py
 ├── src/backfill_normalized.py, eval_validator.py
 ├── src/evaluate.py, analyze.py     # P/R/F1, Bootstrap CI 95%, Paired Bootstrap/McNemar, biểu đồ
-├── tests/                          # bộ kiểm thử tự động unittest (22 tests)
+├── tests/                          # bộ kiểm thử tự động unittest (24 tests)
 └── invoices.db                     # cơ sở dữ liệu kết quả (WAL + user_version)
 python src/download_data.py
 python src/load_data.py
 python src/run_experiment.py --method deepseek-fs --dataset mcocr
 python src/evaluate.py --ci
 python src/eval_validator.py
+python -m unittest discover -s tests -v
 python src/app.py --port 8000
 ```
 

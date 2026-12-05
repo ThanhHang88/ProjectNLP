@@ -412,6 +412,33 @@ globalThis.tailwind.config = {
             </table>
           </div>
 
+          <!-- Pagination Bar -->
+          <div id="paginationBar" class="px-gutter-lg py-gutter-md border-t border-light-outline-variant bg-light-surface-container-low/50 flex flex-wrap items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <span id="paginationInfo" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">—</span>
+              <label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant">
+                <span>Hiển thị</span>
+                <select id="pageSizeSelect" class="rounded border border-light-outline-variant bg-light-surface-container-lowest px-2 py-1 font-body text-body-sm text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+                  <option value="20" selected>20</option>
+                  <option value="50">50</option>
+                  <option value="100">100</option>
+                </select>
+                <span>/ trang</span>
+              </label>
+            </div>
+            <nav aria-label="Phân trang" class="flex items-center gap-1">
+              <button id="prevPageBtn" type="button" class="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low disabled:opacity-40 disabled:pointer-events-none transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_left</span>
+                <span>Trước</span>
+              </button>
+              <div id="pageNumbers" class="flex items-center gap-1"></div>
+              <button id="nextPageBtn" type="button" class="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low disabled:opacity-40 disabled:pointer-events-none transition-colors duration-state-change">
+                <span>Sau</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span>
+              </button>
+            </nav>
+          </div>
+
         </section>
 
       </div>

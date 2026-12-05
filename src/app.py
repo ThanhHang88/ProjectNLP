@@ -123,8 +123,15 @@ def create_extract_job(payload, db_path=DB_PATH):
     return job_id
 
 
-def query_extractions(con, params):
-    """Truy vấn CSDL với bộ lọc & thống kê tổng tiền tách riêng theo currency."""
+def _parse_int_param(params, key, default):
+    try:
+        return int((params.get(key) or [str(default)])[0])
+    except (ValueError, TypeError):
+        return default
+
+
+def query_extractions(con, params, paginate=True):
+    """Truy vấn CSDL với bộ lọc, phân trang & thống kê tổng tiền tách riêng theo currency."""
     where = ["1=1"]
     args = []
 
@@ -173,8 +180,25 @@ def query_extractions(con, params):
         where.append("e.total_num <= ?")
         args.append(float(max_total))
 
-    limit = min(500, max(1, int((params.get("limit") or ["100"])[0])))
+    limit = min(500, max(1, _parse_int_param(params, "limit", 100)))
+    page = max(1, _parse_int_param(params, "page", 1))
     where_sql = " AND ".join(where)
+
+    agg = con.execute(
+        f"""SELECT COUNT(*) AS cnt, AVG(e.latency_ms) AS avg_lat
+            FROM extractions e
+            JOIN documents d ON d.id = e.doc_id
+            WHERE {where_sql}""",
+        args,
+    ).fetchone()
+
+    total_count = agg["cnt"]
+    total_pages = max(1, (total_count + limit - 1) // limit)
+    page = min(page, total_pages)
+    offset = (page - 1) * limit
+
+    limit_sql = "LIMIT ? OFFSET ?" if paginate else ""
+    row_args = args + ([limit, offset] if paginate else [])
 
     rows = con.execute(
         f"""SELECT e.id, e.doc_id, d.dataset, d.split, d.lang, e.method,
@@ -188,17 +212,9 @@ def query_extractions(con, params):
             JOIN documents d ON d.id = e.doc_id
             WHERE {where_sql}
             ORDER BY e.id DESC
-            LIMIT ?""",
-        args + [limit],
+            {limit_sql}""",
+        row_args,
     ).fetchall()
-
-    agg = con.execute(
-        f"""SELECT COUNT(*) AS cnt, AVG(e.latency_ms) AS avg_lat
-            FROM extractions e
-            JOIN documents d ON d.id = e.doc_id
-            WHERE {where_sql}""",
-        args,
-    ).fetchone()
 
     by_currency = con.execute(
         f"""SELECT COALESCE(e.currency, 'UNKNOWN') AS currency,
@@ -214,8 +230,14 @@ def query_extractions(con, params):
 
     return {
         "rows": [dict(r) for r in rows],
+        "pagination": {
+            "page": page,
+            "limit": limit,
+            "total": total_count,
+            "total_pages": total_pages,
+        },
         "stats": {
-            "count": agg["cnt"],
+            "count": total_count,
             "avg_latency_ms": round(agg["avg_lat"] or 0, 1),
             "by_currency": [
                 {"currency": c["currency"], "count": c["cnt"], "sum_total": round(c["sum_total"], 2)}
@@ -337,7 +359,7 @@ class InvoiceHandler(BaseHTTPRequestHandler):
             fmt = (params.get("format") or ["json"])[0].lower()
             con = connect(db_path)
             try:
-                data = query_extractions(con, params)["rows"]
+                data = query_extractions(con, params, paginate=False)["rows"]
             finally:
                 con.close()
             if fmt == "csv":

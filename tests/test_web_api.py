@@ -199,6 +199,41 @@ class TestWebAPI(unittest.TestCase):
             self.assertEqual(r_ds.json()["provider"], "deepseek")
             self.assertEqual(r_ds.json()["text"], "VINMART\nTong: 99.000")
 
+    def test_extractions_pagination_and_export(self):
+        for i in range(5):
+            r = httpx.post(
+                f"{self.base}/api/save",
+                json={
+                    "raw_text": f"SHOP {i}\n01/01/2024\n10.000d",
+                    "lang": "vi",
+                    "method": "regex",
+                    "fields": {"seller": f"SHOP {i}", "address": "", "date": "01/01/2024", "total": "10.000d"},
+                    "valid_json": True,
+                    "latency_ms": 10 + i,
+                },
+                timeout=5,
+            )
+            self.assertEqual(r.status_code, 200)
+
+        p1 = httpx.get(f"{self.base}/api/extractions?limit=2&page=1", timeout=5).json()
+        p2 = httpx.get(f"{self.base}/api/extractions?limit=2&page=2", timeout=5).json()
+        p3 = httpx.get(f"{self.base}/api/extractions?limit=2&page=3", timeout=5).json()
+        p99 = httpx.get(f"{self.base}/api/extractions?limit=2&page=99", timeout=5).json()
+
+        self.assertEqual(p1["pagination"], {"page": 1, "limit": 2, "total": 5, "total_pages": 3})
+        self.assertEqual(len(p1["rows"]), 2)
+        self.assertEqual(len(p2["rows"]), 2)
+        self.assertEqual(len(p3["rows"]), 1)
+        self.assertEqual(p99["pagination"]["page"], 3)
+        self.assertEqual(len(p99["rows"]), 1)
+
+        all_ids = [r["id"] for r in p1["rows"] + p2["rows"] + p3["rows"]]
+        self.assertEqual(len(set(all_ids)), 5)
+
+        exp = httpx.get(f"{self.base}/api/export?format=json&limit=2", timeout=5)
+        self.assertEqual(exp.status_code, 200)
+        self.assertEqual(len(exp.json()), 5)
+
 
 if __name__ == "__main__":
     unittest.main()

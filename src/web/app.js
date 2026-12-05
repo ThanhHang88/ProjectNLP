@@ -4,6 +4,8 @@ const state = {
   imageBase64: null,
   sourceType: "upload_text",
   activePoll: null,
+  searchPage: 1,
+  searchLimit: 20,
 };
 
 function el(tag, className, text) {
@@ -536,9 +538,75 @@ function makeStatCard(label, valueText, extraRightText = null) {
   return card;
 }
 
+function getPageItems(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const items = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  if (start > 2) items.push("...");
+  for (let i = start; i <= end; i += 1) items.push(i);
+  if (end < total - 1) items.push("...");
+  items.push(total);
+  return items;
+}
+
+function renderPagination(pagination, rowCount) {
+  const page = pagination?.page || 1;
+  const limit = pagination?.limit || state.searchLimit;
+  const total = pagination?.total ?? rowCount;
+  const totalPages = pagination?.total_pages || 1;
+
+  state.searchPage = page;
+
+  const infoEl = document.getElementById("paginationInfo");
+  if (total === 0 || rowCount === 0) {
+    infoEl.textContent = "0 bản ghi";
+  } else {
+    const startIdx = (page - 1) * limit + 1;
+    const endIdx = startIdx + rowCount - 1;
+    infoEl.textContent = `Hiển thị ${startIdx.toLocaleString("en-US")}–${endIdx.toLocaleString("en-US")} / ${total.toLocaleString("en-US")} bản ghi`;
+  }
+
+  document.getElementById("prevPageBtn").disabled = page <= 1;
+  document.getElementById("nextPageBtn").disabled = page >= totalPages;
+
+  const container = document.getElementById("pageNumbers");
+  container.textContent = "";
+  getPageItems(page, totalPages).forEach((item) => {
+    if (item === "...") {
+      container.appendChild(
+        el("span", "px-2 py-1 font-label text-label-sm text-light-on-surface-variant select-none", "…")
+      );
+      return;
+    }
+    const isActive = item === page;
+    const btn = el(
+      "button",
+      isActive
+        ? "min-w-[32px] px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm tabular-nums"
+        : "min-w-[32px] px-2.5 py-1 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container-low font-label text-label-sm tabular-nums transition-colors duration-state-change",
+      String(item)
+    );
+    btn.type = "button";
+    if (isActive) btn.setAttribute("aria-current", "page");
+    btn.addEventListener("click", () => {
+      if (item !== state.searchPage) {
+        state.searchPage = item;
+        loadSearch();
+      }
+    });
+    container.appendChild(btn);
+  });
+}
+
 async function loadSearch() {
   const qs = buildFilterQuery();
-  const res = await fetch(`/api/extractions?${qs}`);
+  const params = new URLSearchParams(qs);
+  params.set("page", String(state.searchPage));
+  params.set("limit", String(state.searchLimit));
+  const res = await fetch(`/api/extractions?${params.toString()}`);
   const data = await res.json();
 
   const statsBar = document.getElementById("statsBar");
@@ -576,6 +644,7 @@ async function loadSearch() {
   const tbody = document.getElementById("searchTbody");
   tbody.textContent = "";
   const rows = data.rows || [];
+  renderPagination(data.pagination, rows.length);
   if (rows.length === 0) {
     const tr = document.createElement("tr");
     const td = el(
@@ -652,11 +721,31 @@ async function loadSearch() {
 
 document.getElementById("filterForm").addEventListener("submit", (e) => {
   e.preventDefault();
+  state.searchPage = 1;
   loadSearch();
 });
 
 document.getElementById("filterForm").addEventListener("reset", () => {
+  state.searchPage = 1;
   setTimeout(loadSearch, 0);
+});
+
+document.getElementById("prevPageBtn").addEventListener("click", () => {
+  if (state.searchPage > 1) {
+    state.searchPage -= 1;
+    loadSearch();
+  }
+});
+
+document.getElementById("nextPageBtn").addEventListener("click", () => {
+  state.searchPage += 1;
+  loadSearch();
+});
+
+document.getElementById("pageSizeSelect").addEventListener("change", (e) => {
+  state.searchLimit = Number(e.target.value) || 20;
+  state.searchPage = 1;
+  loadSearch();
 });
 
 document.getElementById("exportJsonBtn").addEventListener("click", () => {
