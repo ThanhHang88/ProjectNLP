@@ -1,0 +1,52 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, Helvetica, sans-serif', 'fontSize': '14px', 'primaryColor': '#CCFBF1', 'primaryBorderColor': '#0F766E', 'primaryTextColor': '#111827', 'lineColor': '#374151', 'clusterBkg': '#FFFFFF', 'clusterBorder': '#CBD5E1'}}}%%
+flowchart LR
+    subgraph S1["1. Dữ liệu & OCR"]
+        direction TB
+        SROIE["SROIE (EN · 973 hoá đơn)<br/>Text OCR có sẵn"]
+        MCOCR["MC-OCR (VI · 1.151 hoá đơn)<br/>40.868 ô chữ → VietOCR<br/>(Colab GPU T4)"]
+        LOAD["load_data.py<br/>Sắp dòng theo toạ độ<br/>& chuẩn hoá nhãn gold"]
+        SROIE --> LOAD
+        MCOCR --> LOAD
+    end
+
+    subgraph S2["2. Trích rút (547 mẫu test)"]
+        direction TB
+        M0["M0: Regex + Heuristic<br/>(Laptop CPU)"]
+        M12["M1–M2: DeepSeek API<br/>Zero-shot & Few-shot<br/>(JSON mode)"]
+        M3["M3: Qwen2.5-3B Q4<br/>Ollama CPU<br/>(JSON Schema)"]
+        M4["M4: Qwen2.5-7B Q4<br/>Colab GPU T4<br/>(JSON Schema)"]
+    end
+
+    subgraph S3["3. Kiểm tra & Chuẩn hoá"]
+        direction TB
+        VAL["validator.py & normalize.py<br/>Cú pháp JSON, ngày, tiền tệ"]
+    end
+
+    subgraph S4["4. Lưu trữ"]
+        direction TB
+        DB[("SQLite invoices.db<br/>4 bảng · UNIQUE(doc_id, method)")]
+    end
+
+    subgraph S5["5. Đánh giá"]
+        direction TB
+        EVAL["evaluate.py & analyze.py<br/>P/R/F1, Soft-F1, Bootstrap CI 95%<br/>McNemar & eval_validator.py"]
+    end
+
+    LOAD --> M0
+    LOAD --> M12
+    LOAD --> M3
+    LOAD --> M4
+
+    M0 --> VAL
+    M12 --> VAL
+    M3 --> VAL
+    M4 --> VAL
+
+    VAL --> DB --> EVAL
+
+    classDef gray fill:#F3F4F6,stroke:#4B5563,stroke-width:1.2px,color:#111827;
+    classDef teal fill:#CCFBF1,stroke:#0F766E,stroke-width:1.4px,color:#111827;
+    classDef amber fill:#FEF3C7,stroke:#B45309,stroke-width:1.2px,color:#111827;
+    class SROIE,MCOCR,LOAD,EVAL gray;
+    class M0,M12,M3,M4 teal;
+    class VAL,DB amber;

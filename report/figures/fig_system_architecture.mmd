@@ -1,0 +1,54 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Arial, Helvetica, sans-serif', 'fontSize': '14px', 'primaryColor': '#CCFBF1', 'primaryBorderColor': '#0F766E', 'primaryTextColor': '#111827', 'lineColor': '#374151', 'clusterBkg': '#FFFFFF', 'clusterBorder': '#CBD5E1'}}}%%
+flowchart LR
+    subgraph UI["1. Web UI (src/web/)"]
+        direction TB
+        INP["Nhập text OCR / Tải ảnh<br/>hoặc chọn mẫu test (dry-run)"]
+        REV["Hậu kiểm Human-in-the-loop<br/>(xem cảnh báo & sửa tay)"]
+        EXP["Tra cứu phân trang, thống kê<br/>currency & Xuất JSON/CSV"]
+    end
+
+    subgraph SRV["2. HTTP Server (src/app.py · 127.0.0.1)"]
+        direction TB
+        OCR["POST /api/ocr<br/>Gemini / DeepSeek Vision<br/>(kiểm tra Origin & 5 MB)"]
+        JOB["POST /api/extract & /api/jobs/id<br/>Hàng đợi RAM + ThreadPool(4)<br/>+ Semaphore(1) cho Ollama"]
+        SAVE["POST /api/save<br/>Re-validate & chặn ghi đè<br/>mẫu benchmark (split != 'user')"]
+        QAPI["GET /api/extractions & /api/export<br/>Truy vấn lọc, tổng tiền & xuất tệp"]
+    end
+
+    subgraph PIPE["3. Orchestrator & Validator (src/service.py · validator.py)"]
+        direction TB
+        T1["Tầng 1: Input & Ngôn ngữ<br/>vi/en, NFC, giới hạn ký tự"]
+        EXT["Extractor (llm.py / regex)<br/>Kiểm tra .env, Ollama health 2s<br/>& retry exponential backoff"]
+        T2["Tầng 2 & Self-Repair<br/>JSON thuần Python; nếu lỗi<br/>gọi repair_json_extract() (1 lần)"]
+        FB["Fallback Chain (realtime)<br/>DeepSeek → Qwen2.5-3B → Regex"]
+        T3["Tầng 3: Semantic Validator<br/>datetime.date, VND/MYR<br/>& đối chiếu mờ rapidfuzz ≥ 75"]
+
+        T1 --> EXT --> T2
+        T2 -- "Hợp lệ" --> T3
+        EXT -- "Lỗi API / Timeout" --> FB --> T3
+    end
+
+    subgraph DB["4. SQLite (invoices.db · WAL)"]
+        direction TB
+        DOCS[("documents<br/>split = 'user' / 'test'")]
+        EXTS[("extractions<br/>date_iso, total_num, currency,<br/>status, final_*, reviewed")]
+        ERRS[("extraction_errors<br/>Nhật ký lỗi & fallback")]
+    end
+
+    INP -- "Ảnh" --> OCR -- "Text OCR" --> INP
+    INP -- "Text OCR" --> JOB --> T1
+    T3 -- "Kết quả + cảnh báo" --> REV
+    REV -- "Lưu" --> SAVE
+    SAVE --> DOCS
+    SAVE --> EXTS
+    FB -. "Ghi log lỗi" .-> ERRS
+    EXP <-- "Lọc & Export" --> QAPI <-- "SQL" --> EXTS
+
+    classDef gray fill:#F3F4F6,stroke:#4B5563,stroke-width:1.2px,color:#111827;
+    classDef teal fill:#CCFBF1,stroke:#0F766E,stroke-width:1.4px,color:#111827;
+    classDef amber fill:#FEF3C7,stroke:#B45309,stroke-width:1.2px,color:#111827;
+    classDef rose fill:#FFE4E6,stroke:#BE123C,stroke-width:1.2px,color:#111827;
+    class INP,REV,EXP,OCR,JOB,SAVE,QAPI gray;
+    class T1,EXT,T2,T3 teal;
+    class DOCS,EXTS amber;
+    class FB,ERRS rose;
