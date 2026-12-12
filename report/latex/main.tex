@@ -1,3 +1,5 @@
+% https://www.overleaf.com/project/6b14da4229f1a4a312b0e299
+% Update: 12/12/2026
 \documentclass[12pt,a4paper]{article}
 \usepackage{iftex}
 \ifPDFTeX
@@ -130,11 +132,10 @@ Kết quả cho thấy DeepSeek few-shot đạt Macro-F1 cao nhất trên cả h
 \subsection{Bối cảnh}
 Phần lớn chứng từ giao dịch trong hoạt động bán lẻ và kế toán, chẳng hạn hoá đơn mua hàng, biên lai hay phiếu chi, tồn tại dưới dạng ảnh chụp hoặc bản quét phi cấu trúc. Muốn tổng hợp chi tiêu theo nhà cung cấp, đối soát sổ sách hoặc đưa dữ liệu vào hệ thống quản trị, các thông tin cốt lõi trên giấy tờ phải được chuyển thành bản ghi có cấu trúc. Nhập liệu thủ công vừa tốn công sức vừa dễ nhầm lẫn khi khối lượng chứng từ tăng lên.
 
-Các mô hình ngôn ngữ lớn (LLM) mở ra hướng tiếp cận mới cho bài toán này: thay vì thu thập dữ liệu và huấn luyện riêng một mô hình cho từng mẫu hoá đơn, người lập trình có thể mô tả yêu cầu bằng ngôn ngữ tự nhiên và ràng buộc đầu ra theo cấu trúc JSON. Tuy nhiên, khi đưa vào bài toán thực tế, nhóm phát triển thường phải cân nhắc giữa hai phương án: gọi API từ nhà cung cấp bên ngoài hoặc tự vận hành mô hình công khai (open-weight). Lựa chọn nào cũng kéo theo sự đánh đổi cụ thể về độ chính xác, tốc độ phản hồi, chi phí vận hành và mức độ kiểm soát dữ liệu nội bộ.
+Các mô hình ngôn ngữ lớn mở ra hướng tiếp cận mới cho bài toán này: thay vì thu thập dữ liệu và huấn luyện riêng một mô hình cho từng mẫu hoá đơn, người lập trình có thể mô tả yêu cầu bằng ngôn ngữ tự nhiên và ràng buộc đầu ra theo cấu trúc JSON. Tuy nhiên, khi đưa vào bài toán thực tế, nhóm phát triển thường phải cân nhắc giữa hai phương án: gọi API từ nhà cung cấp bên ngoài hoặc tự vận hành mô hình công khai. Lựa chọn nào cũng kéo theo sự đánh đổi cụ thể về độ chính xác, tốc độ phản hồi, chi phí vận hành và mức độ kiểm soát dữ liệu nội bộ.
 
 \subsection{Phát biểu bài toán}
-Đầu vào của bài toán là văn bản OCR của một hoá đơn bán lẻ tiếng Anh hoặc tiếng Việt, gồm các dòng chữ sắp theo thứ tự từ trên xuống dưới và có thể lẫn lỗi nhận dạng ký tự. Trên giao diện Web UI bổ sung, người dùng cũng có thể đưa vào ảnh hoá đơn để chuyển thành văn bản trước khi trích rút.
-
+Đầu vào của bài toán là văn bản OCR của một hoá đơn bán lẻ tiếng Anh hoặc tiếng Việt, gồm các dòng chữ sắp theo thứ tự từ trên xuống dưới và có thể lẫn lỗi nhận dạng ký tự.
 Đầu ra là một đối tượng JSON theo lược đồ bốn trường cố định, trong đó mỗi giá trị là chuỗi ký tự trích nguyên văn hoặc \texttt{null} nếu hoá đơn không chứa thông tin tương ứng. Sau khi qua bước kiểm tra hợp lệ và chuẩn hoá, kết quả được ghi thành một bản ghi trong SQLite:
 
 \begin{Verbatim}[fontsize=\small,breaklines=true]
@@ -147,64 +148,68 @@ Các mô hình ngôn ngữ lớn (LLM) mở ra hướng tiếp cận mới cho b
 \end{Verbatim}
 
 \subsection{Mục tiêu và phạm vi}
-Đồ án hướng tới việc xây dựng hoàn chỉnh một đường ống xử lý từ văn bản OCR đến bản ghi CSDL, bao gồm khâu chuẩn bị dữ liệu, trích rút, kiểm tra JSON đa tầng, lưu trữ SQLite, đánh giá định lượng và giao diện tra cứu cục bộ. Trên nền tảng đó, năm phương pháp đại diện cho ba hướng tiếp cận (luật/regex, API thương mại và mô hình công khai) được đặt lên cùng một bàn cân trên hai ngôn ngữ là tiếng Anh (SROIE) và tiếng Việt (MC-OCR), kèm phân tích lỗi chi tiết và kiểm định thống kê để rút ra khuyến nghị triển khai phù hợp.
+Đồ án xây dựng một pipeline hoàn chỉnh, đi từ văn bản OCR đến bản ghi trong cơ sở dữ liệu, gồm các khâu: chuẩn bị dữ liệu, trích rút thông tin, kiểm tra JSON nhiều tầng, lưu trữ bằng SQLite, đánh giá định lượng và giao diện tra cứu chạy cục bộ. Trên nền tảng này, 5 phương pháp thuộc ba hướng tiếp cận (luật/regex, API thương mại và mô hình mã nguồn mở) được so sánh trong cùng một điều kiện thực nghiệm, trên 2 bộ dữ liệu là SROIE (tiếng Anh) và MC-OCR (tiếng Việt). Kết quả được bổ sung bằng phân tích lỗi chi tiết và kiểm định thống kê, từ đó đưa ra khuyến nghị triển khai phù hợp.
 
-Về phạm vi, phần thực nghiệm chuẩn chỉ sử dụng văn bản OCR làm đầu vào cho bộ trích rút, chưa đưa trực tiếp ảnh hoặc toạ độ hộp chữ vào LLM và không tinh chỉnh (fine-tune) lại trọng số mô hình. Môi trường thử nghiệm gói gọn trong phần cứng cá nhân sẵn có gồm laptop ThinkPad T480s (Intel Core i5 thế hệ 8, 16 GB RAM, không có GPU rời) và tài khoản Google Colab miễn phí (GPU T4). Vì ràng buộc tài nguyên này, mô hình công khai Qwen2.5-3B/7B mới được đánh giá đầy đủ ở chế độ zero-shot, còn chế độ few-shot chỉ chạy trọn vẹn trên DeepSeek API.
+Về phạm vi, phần thực nghiệm chính chỉ dùng văn bản OCR làm đầu vào cho bộ trích rút, ảnh gốc và toạ độ hộp chữ chưa được đưa trực tiếp vào LLM, và trọng số mô hình không được tinh chỉnh. Do giới hạn tài nguyên, môi trường thử nghiệm chỉ gồm laptop ThinkPad T480s (Intel Core i5 thế hệ 8, RAM 16 GB, không có GPU rời) và tài khoản Google Colab miễn phí (GPU T4). Vì vậy, mô hình Qwen2.5 (3B và 7B) chỉ được đánh giá đầy đủ ở chế độ zero-shot, còn chế độ few-shot chỉ được chạy trọn vẹn trên DeepSeek API.
 
 \subsection{Đóng góp chính}
-Thứ nhất, hệ thống thiết kế một lược đồ JSON và một system prompt thống nhất cho cả hai ngôn ngữ, kết hợp bước chuẩn hoá bằng mã nguồn Python để giữ công bằng khi chấm điểm. Thứ hai, do bộ dữ liệu MC-OCR công bố trên Kaggle thiếu văn bản ở 49,1\% số ô chữ, đồ án đã sử dụng lại toạ độ các ô này để cắt ảnh và chạy nhận dạng lại bằng VietOCR trên GPU Colab, tạo ra tập văn bản OCR đầy đủ phục vụ thực nghiệm.
-
-Thứ ba, báo cáo cung cấp bảng đối chiếu định lượng giữa năm phương pháp trên cả hai bộ dữ liệu, đi kèm độ trễ trung vị, lượng token tiêu thụ, tỉ lệ JSON hợp lệ và kiểm định thống kê (Bootstrap CI 95\% và McNemar). Bên cạnh phần benchmark, mã nguồn được hoàn thiện thành bộ kiểm tra dữ liệu ba tầng thuần Python, cơ chế chịu lỗi có nhật ký rõ ràng và ứng dụng Web UI cục bộ hỗ trợ sửa tay kết quả, phân trang và xuất dữ liệu JSON/CSV.
-
+\begin{enumerate}
+    \item Hệ thống thiết kế một lược đồ JSON và một system prompt thống nhất cho cả 2 ngôn ngữ, kết hợp bước chuẩn hoá bằng mã nguồn Python để giữ công bằng khi chấm điểm. 
+    \item Do bộ dữ liệu MC-OCR công bố trên Kaggle thiếu văn bản ở 49,1\% số ô chữ, đồ án đã sử dụng lại toạ độ các ô này để cắt ảnh và chạy nhận dạng lại bằng VietOCR trên GPU Colab, tạo ra tập văn bản OCR đầy đủ phục vụ thực nghiệm.
+    \item Báo cáo cung cấp bảng đối chiếu định lượng giữa 5 phương pháp trên cả 2 bộ dữ liệu, đi kèm độ trễ trung vị, lượng token tiêu thụ, tỉ lệ JSON hợp lệ và kiểm định thống kê (Bootstrap CI 95\% và McNemar).
+\end{enumerate}
 \section{Cơ sở lý thuyết}
 
 \subsection{Trích rút thông tin}
-Trích rút thông tin (Information Extraction -- IE) nhằm chuyển đổi văn bản tự do thành các thực thể, quan hệ hoặc bản ghi có cấu trúc xác định. Trong miền tài liệu hành chính và thương mại, bài toán thường mang dạng trích rút thông tin khoá (Key Information Extraction -- KIE) hoặc điền khe thông tin (slot filling): cho trước một tập khoá cố định và cần điền giá trị tương ứng lấy từ nội dung tài liệu. Với đề tài này, bốn khoá cần điền là \textit{seller}, \textit{address}, \textit{date} và \textit{total}.
+Trích rút thông tin nhằm chuyển đổi văn bản tự do thành các thực thể, quan hệ hoặc bản ghi có cấu trúc xác định. Trong miền tài liệu hành chính và thương mại, bài toán thường mang dạng trích rút thông tin khoá hoặc điền khe thông tin: cho trước một tập khoá cố định và cần điền giá trị tương ứng lấy từ nội dung tài liệu. Với đề tài này, bốn khoá cần điền là \textit{seller}, \textit{address}, \textit{date} và \textit{total}.
 
 \subsection{Các hướng tiếp cận}
-\paragraph{Phương pháp dựa trên luật (rule-based).} Cách làm truyền thống dựa vào biểu thức chính quy (regex) và tập từ khoá neo như \texttt{"TOTAL"} hay \texttt{"Tổng cộng"}. Hướng này chạy gần như tức thời, dễ kiểm soát nguyên nhân đúng sai và không cần tập huấn luyện. Điểm yếu là luật viết tay rất dễ gãy khi gặp bố cục lạ, nhiều dòng tổng phụ hoặc ký tự bị OCR đọc sai.
+\textbf{Phương pháp dựa trên luật:} Cách làm truyền thống dựa vào biểu thức chính quy (regex) và tập từ khoá đặc trưng như \texttt{"TOTAL"} hay \texttt{"Tổng cộng"}. Hướng này chạy gần như tức thời, dễ kiểm soát nguyên nhân đúng sai và không cần tập huấn luyện. Điểm yếu là luật viết tay rất dễ gãy khi gặp bố cục lạ, nhiều dòng tổng phụ hoặc ký tự bị OCR đọc sai.
 
-\paragraph{Học máy có giám sát.} Các phương pháp gán nhãn chuỗi theo sơ đồ BIO với CRF, BiLSTM-CRF hoặc tinh chỉnh mô hình Transformer như BERT và PhoBERT xử lý tốt các biến thể ngôn ngữ hơn luật cứng. Với tài liệu nhiều cột hoặc bảng biểu, các kiến trúc đa phương thức như LayoutLM kết hợp cả văn bản, toạ độ hộp chữ và đặc trưng ảnh. Tuy nhiên, hướng này đòi hỏi tập dữ liệu gán nhãn đủ lớn và phải huấn luyện lại mỗi khi thay đổi lược đồ trường cần lấy.
+\textbf{Học máy có giám sát:} Các phương pháp gán nhãn chuỗi theo sơ đồ BIO với CRF, BiLSTM-CRF hoặc tinh chỉnh mô hình Transformer như BERT và PhoBERT xử lý tốt các biến thể ngôn ngữ hơn luật cứng. Với tài liệu nhiều cột hoặc bảng biểu, các kiến trúc đa phương thức như LayoutLM kết hợp cả văn bản, toạ độ hộp chữ và đặc trưng ảnh. Tuy nhiên, hướng này đòi hỏi tập dữ liệu gán nhãn đủ lớn và phải huấn luyện lại mỗi khi thay đổi lược đồ trường cần lấy.
 
-\paragraph{Mô hình ngôn ngữ lớn (LLM).} Các mô hình được tiền huấn luyện quy mô lớn có khả năng hiểu chỉ dẫn để sinh trực tiếp đối tượng JSON theo mô tả trong prompt mà không cần cập nhật trọng số. Cách tiếp cận này linh hoạt khi thêm trường mới hoặc chuyển ngôn ngữ, nhưng tốn tài nguyên suy luận và có thể tự suy diễn thông tin không có trong văn bản gốc (hallucination).
+\textbf{Mô hình ngôn ngữ lớn:} Các mô hình được tiền huấn luyện quy mô lớn có khả năng hiểu chỉ dẫn để sinh trực tiếp đối tượng JSON theo mô tả trong prompt mà không cần cập nhật trọng số. Cách tiếp cận này linh hoạt khi thêm trường mới hoặc chuyển ngôn ngữ, nhưng tốn tài nguyên suy luận và có thể tự suy diễn thông tin không có trong văn bản gốc (hallucination).
 
 \subsection{Học trong ngữ cảnh: zero-shot và few-shot}
-Ở chế độ zero-shot, mô hình chỉ nhận phần hướng dẫn nhiệm vụ và văn bản đầu vào. Với few-shot (in-context learning), prompt được chèn thêm một vài cặp ví dụ đầu vào -- đầu ra mẫu. Kỹ thuật này đặc biệt hữu ích khi bộ dữ liệu mang quy ước gán nhãn riêng mà mô tả ngắn khó diễn đạt hết, chẳng hạn việc không tính mã số đăng ký công ty vào tên người bán trên SROIE. Nhược điểm dễ thấy là độ dài ngữ cảnh tăng lên, kéo theo chi phí token và thời gian suy luận cao hơn.
+Ở chế độ zero-shot, mô hình chỉ nhận phần hướng dẫn nhiệm vụ và văn bản đầu vào. Với few-shot, prompt được chèn thêm một vài cặp ví dụ đầu vào - đầu ra mẫu. Kỹ thuật này đặc biệt hữu ích khi bộ dữ liệu mang quy ước gán nhãn riêng mà mô tả ngắn khó diễn đạt hết, chẳng hạn việc không tính mã số đăng ký công ty vào tên người bán trên SROIE. Nhược điểm dễ thấy là độ dài ngữ cảnh tăng lên, kéo theo chi phí token và thời gian suy luận cao hơn.
 
-\subsection{Đầu ra có cấu trúc (structured output)}
+\subsection{Đầu ra có cấu trúc}
 Để giảm rủi ro mô hình trả về văn bản giải thích thay vì JSON thuần tuý, các nền tảng hiện nay hỗ trợ hai mức ràng buộc. Mức thứ nhất là JSON mode (như trên DeepSeek API), bảo đảm kết quả đúng cú pháp JSON nhưng chưa chắc khớp hoàn toàn tên khoá hay kiểu dữ liệu mong muốn. Mức thứ hai là giải mã có ràng buộc theo JSON Schema (constrained decoding, hỗ trợ qua tham số \texttt{format} của Ollama), nơi bộ giải mã chỉ cho phép chọn các token tuân thủ đúng cấu trúc lược đồ đã khai báo. Dù dùng cơ chế nào, hệ thống thực tế vẫn cần lớp kiểm tra hậu kỳ để phát hiện lỗi ngữ nghĩa trước khi ghi vào CSDL.
 
 \subsection{Độ đo đánh giá}
-Trước khi đối chiếu với nhãn chuẩn (gold), cả giá trị dự đoán và giá trị gold đều đi qua bước chuẩn hoá trong \texttt{src/normalize.py}. Trường \textit{seller} và \textit{address} được đưa về dạng chuẩn Unicode NFC, chữ thường, loại bỏ dấu câu và khoảng trắng để tránh bị phạt vì khác biệt dấu cách hay viết hoa. Trường \textit{date} được quy về định dạng \texttt{YYYY-MM-DD}, còn \textit{total} được phân tích thành số thực hai chữ số thập phân nhằm xử lý đồng thời cách viết kiểu Việt Nam (\texttt{"12.500đ"}) lẫn tiếng Anh (\texttt{"1,234.50"}).
+Giá trị dự đoán và nhãn chuẩn đều được chuẩn hoá bằng \texttt{src/normalize.py} trước khi so sánh. \textit{seller} và \textit{address} được đưa về Unicode NFC, chữ thường, bỏ dấu câu và khoảng trắng; \textit{date} về dạng \texttt{YYYY-MM-DD}; \textit{total} được phân tích thành số thực hai chữ số thập phân, xử lý được cả cách viết Việt Nam (\texttt{"12.500đ"}) lẫn tiếng Anh (\texttt{"1,234.50"}).
 
-Một dự đoán được tính là đúng khi trùng khớp hoàn toàn sau chuẩn hoá (exact match). Các độ đo chính gồm Precision, Recall và $F_1$ trên từng trường:
+Một dự đoán được tính là đúng khi khớp hoàn toàn sau chuẩn hoá. Với từng trường, hệ thống tính Precision, Recall và $F_1$:
 \[
-\mathrm{Precision} = \frac{\text{số dự đoán đúng}}{\text{số dự đoán khác rỗng}}, \quad
-\mathrm{Recall} = \frac{\text{số dự đoán đúng}}{\text{số giá trị gold khác rỗng}}, \quad
-F_1 = \frac{2 \cdot P \cdot R}{P + R}.
+\mathrm{Precision} = \frac{TP}{TP + FP}, \qquad
+\mathrm{Recall} = \frac{TP}{TP + FN}, \qquad
+F_1 = 2 \cdot \frac{\mathrm{Precision} \cdot \mathrm{Recall}}
+{\mathrm{Precision} + \mathrm{Recall}}
 \]
-Lưu ý về cách xử lý nhãn khuyết: nếu trường gold rỗng, mẫu không nằm trong mẫu số Recall, nhưng nếu mô hình vẫn dự đoán khác rỗng thì kết quả bị tính là dương tính giả (false positive), làm giảm Precision. Macro-F1 là trung bình cộng $F_1$ của bốn trường. Bên cạnh chỉ số nghiêm ngặt này, hệ thống tính thêm soft $F_1$ cho phép \textit{seller} và \textit{address} được tính đúng nếu độ tương đồng chuỗi qua \texttt{rapidfuzz} đạt từ 90\% trở lên, giúp tách bạch phần lỗi nhỏ do OCR khỏi lỗi nhận sai hoàn toàn thực thể. Các chỉ số vận hành gồm tỉ lệ JSON hợp lệ, thời gian xử lý trung vị mỗi hoá đơn và số token trung bình.
+Nếu nhãn gold rỗng, mẫu không được tính vào mẫu số Recall; tuy nhiên, nếu mô hình vẫn dự đoán khác rỗng thì bị tính là dương tính giả (FP), làm giảm Precision. Macro-$F_1$ là trung bình cộng $F_1$ của bốn trường.
+
+Ngoài chỉ số nghiêm ngặt trên, soft $F_1$ coi \textit{seller} và \textit{address} là đúng khi độ tương đồng chuỗi (\texttt{rapidfuzz}) đạt tối thiểu 90\%, nhằm tách lỗi nhỏ do OCR khỏi lỗi nhận sai hoàn toàn thực thể. Các chỉ số vận hành gồm tỉ lệ JSON hợp lệ, thời gian xử lý trung vị mỗi hoá đơn và số token trung bình.
 
 \section{Dữ liệu}
 
 \subsection{SROIE (tiếng Anh)}
-SROIE (Scanned Receipts OCR and Information Extraction) là bộ dữ liệu chuẩn của cuộc thi ICDAR 2019 gồm ảnh hoá đơn bán lẻ tại Malaysia. Mỗi mẫu cung cấp sẵn tệp toạ độ kèm nội dung từng dòng chữ đã qua kiểm tra thủ công và tệp nhãn JSON cho bốn trường \texttt{company}, \texttt{address}, \texttt{date}, \texttt{total}. Đồ án sử dụng bản phân phối trên Kaggle (\texttt{urbikn/sroiedatasetv2}), giữ nguyên cách chia gốc gồm 626 hoá đơn train và 347 hoá đơn test.
+SROIE là bộ dữ liệu chuẩn của cuộc thi ICDAR 2019, gồm ảnh hoá đơn bán lẻ tại Malaysia. Mỗi mẫu có sẵn tệp toạ độ kèm nội dung từng dòng chữ đã được kiểm tra thủ công, cùng tệp nhãn JSON cho bốn trường \texttt{company}, \texttt{address}, \texttt{date}, \texttt{total}. Đồ án dùng bản phân phối trên Kaggle (\texttt{urbikn/sroiedatasetv2}) và giữ nguyên cách chia gốc: 626 hoá đơn train và 347 hoá đơn test.
 
 \subsection{MC-OCR 2021 (tiếng Việt)}
-MC-OCR (Mobile-Captured OCR) xuất phát từ thử thách RIVF 2021, tập hợp ảnh hoá đơn bán lẻ tại Việt Nam chụp bằng điện thoại di động ở các siêu thị, cửa hàng tiện lợi và quán cà phê, với bốn trường nhãn \texttt{SELLER}, \texttt{ADDRESS}, \texttt{TIMESTAMP} và \texttt{TOTAL\_COST}. Do tập kiểm thử công khai của cuộc thi không phát hành nhãn, đồ án lấy dữ liệu từ bản Kaggle (\texttt{domixi1989/vietnamese-receipts-mc-ocr-2021}), loại 4 ảnh thiếu thông tin hộp chữ để còn 1.151 hoá đơn hợp lệ, rồi chia ngẫu nhiên theo \texttt{seed = 42} thành 951 hoá đơn train (làm nguồn ví dụ few-shot) và 200 hoá đơn test.
+MC-OCR xuất phát từ thử thách RIVF 2021, gồm ảnh hoá đơn bán lẻ tại Việt Nam chụp bằng điện thoại ở siêu thị, cửa hàng tiện lợi và quán cà phê, với bốn trường nhãn \texttt{SELLER}, \texttt{ADDRESS}, \texttt{TIMESTAMP} và \texttt{TOTAL\_COST}. Vì tập kiểm thử công khai của cuộc thi không phát hành nhãn, đồ án dùng bản Kaggle (\texttt{domixi1989/vietnamese-receipts-mc-ocr-2021}), loại 4 ảnh thiếu thông tin hộp chữ để còn 1.151 hoá đơn hợp lệ, rồi chia ngẫu nhiên (\texttt{seed = 42}) thành 951 hoá đơn train (nguồn ví dụ few-shot) và 200 hoá đơn test.
 
-\subsection{Vấn đề text OCR của MC-OCR và cách giải quyết}
-Khác với SROIE, phiên bản MC-OCR trên Kaggle không đi kèm văn bản OCR hoàn chỉnh cho toàn bộ hoá đơn. Tệp CSV chỉ lưu văn bản của các vùng đã gán nhãn nên không thể dùng làm đầu vào vì sẽ làm lộ trực tiếp đáp án. Trong khi đó, tệp \texttt{kie\_data} tuy ghi nhận đầy đủ toạ độ các ô chữ nhưng lại để trống tới 49,1\% nội dung, và tỉ lệ khuyết rơi rất cao vào đúng bốn trường cần trích: \textit{ADDRESS} rỗng 61\%, \textit{TOTAL\_COST} 38\%, \textit{TIMESTAMP} 37\% và \textit{SELLER} 32\%.
+\subsection{Vấn đề văn bản OCR của MC-OCR và cách giải quyết}
+Khác với SROIE, bản MC-OCR trên Kaggle không có văn bản OCR hoàn chỉnh cho từng hoá đơn. Tệp CSV chỉ lưu văn bản của các hộp chữ đã gán nhãn nên không thể dùng làm đầu vào, vì sẽ làm lộ trực tiếp đáp án. Tệp \texttt{kie\_data} ghi đầy đủ toạ độ các hộp chữ nhưng để trống tới 49,1\% nội dung, và tỉ lệ khuyết tập trung đúng vào bốn trường cần trích: \textit{ADDRESS} rỗng 61\%, \textit{TOTAL\_COST} 38\%, \textit{TIMESTAMP} 37\% và \textit{SELLER} 32\%.
 
-Để khắc phục, đồ án giữ nguyên 40.868 vùng toạ độ chữ có sẵn trên 1.151 ảnh, cắt ảnh theo từng hộp và chạy nhận dạng lại bằng mô hình VietOCR (\texttt{vgg\_transformer}) trên GPU T4 của Google Colab (\texttt{colab/01\_mcocr\_ocr.ipynb}), sau đó chỉ còn 2 ô rỗng trên toàn bộ tập dữ liệu. Các dòng chữ được sắp xếp lại theo thứ tự từ trên xuống dưới, từ trái sang phải trước khi ghép thành văn bản đầu vào. Hệ quả tất yếu là văn bản đầu vào của MC-OCR mang đúng lỗi nhận dạng thực tế của OCR máy như sai dấu thanh hay nhầm \texttt{"0"} với \texttt{"B"}, trái ngược với văn bản gần như sạch của SROIE. Đồng thời, do bước phát hiện vùng chữ vẫn dựa vào hộp có sẵn của bộ dữ liệu, kết quả trên MC-OCR phản ánh năng lực trích rút khi đã khoanh vùng chữ đúng chứ chưa bao gồm sai số của khâu phát hiện vùng văn bản trên ảnh thô.
+Để khắc phục, đồ án giữ nguyên 40.868 hộp chữ trên 1.151 ảnh, cắt ảnh theo từng hộp và nhận dạng lại bằng VietOCR (\texttt{vgg\_transformer}) trên GPU T4 của Google Colab (\texttt{colab/01\_mcocr\_ocr.ipynb}). Sau bước này chỉ còn 2 hộp rỗng trên toàn bộ dữ liệu. Các hộp được sắp xếp từ trên xuống dưới, từ trái sang phải rồi ghép thành văn bản đầu vào.
+
+Do đó, văn bản của MC-OCR mang lỗi nhận dạng thực tế của OCR máy, như sai dấu thanh hay nhầm \texttt{0} với \texttt{B}, trái với văn bản gần như sạch của SROIE. Ngoài ra, vì vị trí hộp chữ lấy từ bộ dữ liệu, kết quả trên MC-OCR phản ánh năng lực trích rút khi vùng chữ đã được khoanh đúng, chưa tính sai số của khâu phát hiện văn bản trên ảnh thô.
 
 \subsection{Lược đồ chung và thống kê}
-Bốn trường nhãn của hai bộ dữ liệu được ánh xạ về cùng lược đồ: \texttt{company}/\texttt{SELLER} sang \texttt{seller}, \texttt{address}/\texttt{ADDRESS} sang \texttt{address}, \texttt{date}/\texttt{TIMESTAMP} sang \texttt{date} và \texttt{total}/\texttt{TOTAL\_COST} sang \texttt{total}. Riêng ở MC-OCR, nhãn \texttt{TOTAL\_COST} gốc thường gộp cả từ khoá như ``Tổng tiền:'' lẫn con số, nên bước tiền xử lý tách riêng phần giá trị tiền. Bảng~\ref{tab:dataset_stats} tổng hợp các thông số chính sau xử lý.
+Nhãn của hai bộ dữ liệu được ánh xạ về cùng một lược đồ: \texttt{company}/\texttt{SELLER} $\rightarrow$ \texttt{seller}, \texttt{address}/\texttt{ADDRESS} $\rightarrow$ \texttt{address}, \texttt{date}/\texttt{TIMESTAMP} $\rightarrow$ \texttt{date}, \texttt{total}/\texttt{TOTAL\_COST} $\rightarrow$ \texttt{total}. Ở MC-OCR, nhãn \texttt{TOTAL\_COST} gốc thường gộp cả từ khoá như "Tổng tiền:" lẫn số tiền, nên bước tiền xử lý tách riêng phần giá trị. Bảng~\ref{tab:dataset_stats} tổng hợp các thông số chính sau xử lý.
 
 \begin{table}[H]
 \centering
-\caption{Thống kê hai bộ dữ liệu sau tiền xử lý}
-\label{tab:dataset_stats}
 {\small
 \begin{tabularx}{\linewidth}{|>{\hsize=0.85\hsize\linewidth=\hsize}Y|>{\hsize=1.05\hsize\linewidth=\hsize}Y|>{\hsize=1.10\hsize\linewidth=\hsize}Y|}
 \hline
@@ -214,18 +219,21 @@ Tổng số hoá đơn dùng & 973 & 1.151 \\ \hline
 Tập train / test & 626 / 347 (chia sẵn) & 951 / 200 (tự chia, seed 42) \\ \hline
 Số từ TB / hoá đơn & 115,2 & 99,8 \\ \hline
 Số dòng TB / hoá đơn & 31,3 & 23,2 \\ \hline
-Nguồn text OCR & Có sẵn (đã được người kiểm tra) & Tự chạy VietOCR trên Colab \\ \hline
-Tập test có nhãn đủ 4 trường & 347/347 & seller 183, address 183, date 189, total 170 / 200 \\ \hline
+Nguồn văn bản OCR & Có sẵn (đã được người kiểm tra) & Tự chạy VietOCR trên Colab \\ \hline
+Số mẫu test có nhãn theo trường & 347 (cả bốn trường) & seller 183, address 183, date 189, total 170 (trên 200) \\ \hline
 \end{tabularx}
+
+\caption{Thống kê hai bộ dữ liệu sau tiền xử lý}
+\label{tab:dataset_stats}
 }
 \end{table}
 
-Về chất lượng nhãn, ở SROIE nhãn gốc đã được người biên tập sửa lỗi chính tả, ví dụ văn bản OCR ghi \texttt{"SDN BND"} nhưng nhãn là \texttt{"SDN BHD"}. Kiểm tra trước thực nghiệm cho thấy giá trị gold xuất hiện nguyên văn trong văn bản OCR ở 98\% mẫu đối với \textit{seller}, 86\% với \textit{address}, 99\% với \textit{date} và 99,8\% với \textit{total}. Với MC-OCR, ngoài các lỗi OCR do VietOCR sinh ra, tập nhãn còn có các quy ước tên pháp nhân riêng (chẳng hạn các hoá đơn VinMart đều gắn nhãn là \texttt{"VinCommerce"}) và tồn tại một phần nhãn khuyết hoặc sai định dạng ngay trong dữ liệu gốc.
+Về chất lượng nhãn, nhãn gốc của SROIE đã được người biên tập sửa lỗi chính tả; chẳng hạn văn bản OCR ghi "SDN BND" nhưng nhãn là "SDN BHD". Kiểm tra trước thực nghiệm cho thấy giá trị gold xuất hiện nguyên văn trong văn bản OCR ở 98\% mẫu với \textit{seller}, 86\% với \textit{address}, 99\% với \textit{date} và 99,8\% với \textit{total}. Với MC-OCR, ngoài lỗi do VietOCR sinh ra, nhãn còn theo quy ước tên pháp nhân riêng (ví dụ mọi hoá đơn VinMart đều có nhãn "VinCommerce") và có một phần nhãn khuyết hoặc sai định dạng ngay trong dữ liệu gốc.
 
 \section{Phương pháp và Hệ thống}
 
 \subsection{Kiến trúc tổng thể}
-Toàn bộ mã nguồn được tổ chức theo các module Python độc lập trong thư mục \texttt{src/} nhằm tách biệt phần chuẩn bị dữ liệu, bộ trích rút, lớp kiểm tra và khâu thống kê. Theo luồng xử lý thực nghiệm ở Hình~\ref{fig:pipeline}, văn bản đầu vào từ SROIE và MC-OCR (sau bước chạy VietOCR và sắp dòng trong \texttt{load\_data.py}) được đưa đồng thời qua năm cấu hình M0--M4 trong \texttt{run\_experiment.py} (hoặc chạy trên Colab rồi nhập về qua \texttt{import\_colab\_results.py}). Toàn bộ đầu ra đều đi qua \texttt{validator.py} và \texttt{normalize.py} trước khi ghi vào \texttt{invoices.db} (\texttt{db.py}), nhờ vậy các script \texttt{evaluate.py}, \texttt{analyze.py} và \texttt{eval\_validator.py} có thể đối chiếu đồng nhất trên cùng một nguồn dữ liệu, tách riêng với giao diện Web UI tại \texttt{app.py} và \texttt{src/web/}.
+Toàn bộ mã nguồn được tổ chức theo các module Python độc lập trong thư mục \texttt{src/} nhằm tách biệt phần chuẩn bị dữ liệu, bộ trích rút, lớp kiểm tra và khâu thống kê. Theo luồng xử lý thực nghiệm ở Hình~\ref{fig:pipeline}, văn bản đầu vào từ SROIE và MC-OCR (sau bước chạy VietOCR và sắp dòng trong \texttt{load\_data.py}) được đưa đồng thời qua năm cấu hình M0-M4 trong \texttt{run\_experiment.py} (hoặc chạy trên Colab rồi nhập về qua \texttt{import\_colab\_results.py}). Toàn bộ đầu ra đều đi qua \texttt{validator.py} và \texttt{normalize.py} trước khi ghi vào \texttt{invoices.db} (\texttt{db.py}), nhờ vậy các script \texttt{evaluate.py}, \texttt{analyze.py} và \texttt{eval\_validator.py} có thể đối chiếu đồng nhất trên cùng một nguồn dữ liệu, tách riêng với giao diện Web UI tại \texttt{app.py} và \texttt{src/web/}.
 
 \begin{figure}[H]
 \centering
@@ -245,7 +253,7 @@ Bảng~\ref{tab:methods} liệt kê năm phương pháp được đánh giá son
 \begin{tabularx}{\linewidth}{|>{\centering\arraybackslash}p{1.0cm}|>{\hsize=1.169\hsize\linewidth=\hsize}Y|>{\hsize=0.923\hsize\linewidth=\hsize}Y|>{\hsize=0.985\hsize\linewidth=\hsize}Y|>{\hsize=0.923\hsize\linewidth=\hsize}Y|}
 \hline
 \rowcolor{black!8} \textbf{Mã} & \textbf{Phương pháp} & \textbf{Loại} & \textbf{Chạy ở đâu} & \textbf{Ràng buộc đầu ra} \\ \hline
-M0 & Regex + heuristic & Baseline (luật) & Laptop & -- \\ \hline
+M0 & Regex + heuristic & Baseline (luật) & Laptop & - \\ \hline
 M1 & DeepSeek (\texttt{deepseek-chat}), zero-shot & API trả phí & Máy chủ DeepSeek & JSON mode \\ \hline
 M2 & DeepSeek, few-shot (2 ví dụ) & API trả phí & Máy chủ DeepSeek & JSON mode \\ \hline
 M3 & Qwen2.5-3B-Instruct (Q4) & Model public & Laptop, CPU (Ollama) & JSON Schema \\ \hline
@@ -254,20 +262,20 @@ M4 & Qwen2.5-7B-Instruct (Q4) & Model public & Colab GPU T4 (Ollama) & JSON Sche
 }
 \end{table}
 
-\paragraph{M0 -- Baseline dựa trên luật (\texttt{regex\_baseline.py}).} Trường \textit{date} được tìm bằng biểu thức chính quy phủ các dạng \texttt{dd/mm/yyyy}, \texttt{yyyy-mm-dd} và \texttt{"25 Dec 2018"}. Với \textit{total}, thuật toán duyệt ngược từ cuối hoá đơn lên trên theo danh sách từ khoá ưu tiên (\texttt{ROUNDED TOTAL}, \texttt{GRAND TOTAL}, \texttt{TOTAL}, \texttt{Tổng cộng}, \texttt{Thanh toán}\dots) và bỏ qua các dòng tạm tính như \texttt{SUBTOTAL} hoặc \texttt{Tạm tính}. Hai trường \textit{seller} và \textit{address} dựa vào vị trí đầu hoá đơn kết hợp từ gợi ý tên doanh nghiệp và điều kiện dừng khi gặp \texttt{TEL}, \texttt{GST} hoặc \texttt{MST}.
+\paragraph{M0 - Baseline dựa trên luật (\texttt{regex\_baseline.py}):} Trường \textit{date} được tìm bằng biểu thức chính quy phủ các dạng \texttt{dd/mm/yyyy}, \texttt{yyyy-mm-dd} và \texttt{"25 Dec 2018"}. Với \textit{total}, thuật toán duyệt ngược từ cuối hoá đơn lên trên theo danh sách từ khoá ưu tiên (\texttt{ROUNDED TOTAL}, \texttt{GRAND TOTAL}, \texttt{TOTAL}, \texttt{Tổng cộng}, \texttt{Thanh toán}\dots) và bỏ qua các dòng tạm tính như \texttt{SUBTOTAL} hoặc \texttt{Tạm tính}. Hai trường \textit{seller} và \textit{address} dựa vào vị trí đầu hoá đơn kết hợp từ gợi ý tên doanh nghiệp và điều kiện dừng khi gặp \texttt{TEL}, \texttt{GST} hoặc \texttt{MST}.
 
-\paragraph{M1--M4 -- Mô hình ngôn ngữ (\texttt{llm.py}).} Bốn cấu hình LLM dùng chung một system prompt (Phụ lục A) và đặt \texttt{temperature = 0} để giữ đầu ra ổn định. Phiên bản few-shot (M2) ghép thêm hai hoá đơn mẫu cố định lấy từ tập train cùng bộ dữ liệu (\texttt{seed = 0}, đủ bốn trường và ngắn hơn 1.200 ký tự) dưới dạng các lượt hội thoại trước câu hỏi chính. Do chạy thử nghiệm hoàn toàn qua REST bằng \texttt{httpx}, M1/M2 gửi yêu cầu trực tiếp tới \texttt{api.deepseek.com} với JSON mode (\texttt{max\_tokens = 600}), còn M3/M4 gọi Ollama với tham số \texttt{format} nhận JSON Schema (\texttt{num\_ctx = 4096}). Như đã nêu ở phần phạm vi, M3 và M4 chỉ thực hiện ở chế độ zero-shot, nên phép so sánh giữa mô hình công khai và M2 (few-shot) chưa đối xứng hoàn toàn.
+\paragraph{M1-M4 - Mô hình ngôn ngữ (\texttt{llm.py}):} Bốn cấu hình LLM dùng chung một system prompt (Phụ lục A) và đặt \texttt{temperature = 0} để giữ đầu ra ổn định. Phiên bản few-shot (M2) ghép thêm hai hoá đơn mẫu cố định lấy từ tập train cùng bộ dữ liệu (\texttt{seed = 0}, đủ bốn trường và ngắn hơn 1.200 ký tự) dưới dạng các lượt hội thoại trước câu hỏi chính. Do chạy thử nghiệm hoàn toàn qua REST bằng \texttt{httpx}, M1/M2 gửi yêu cầu trực tiếp tới \texttt{api.deepseek.com} với JSON mode (\texttt{max\_tokens = 600}), còn M3/M4 gọi Ollama với tham số \texttt{format} nhận JSON Schema (\texttt{num\_ctx = 4096}). Như đã nêu ở phần phạm vi, M3 và M4 chỉ thực hiện ở chế độ zero-shot, nên phép so sánh giữa mô hình công khai và M2 (few-shot) chưa đối xứng hoàn toàn.
 
 \subsection{Lược đồ JSON và Chuẩn hoá}
 Yêu cầu trong lược đồ buộc mô hình giữ nguyên giá trị dạng chuỗi đúng như bản in trên hoá đơn, thay vì tự chuyển đổi định dạng ngày hay làm tròn số tiền:
 
-\begin{Verbatim}[fontsize=\small,breaklines=true]
+\begin{Verbatim}[fontsize=\footnotesize,breaklines=true]
 {
   "type": "object",
   "properties": {
-    "seller":  {"type": ["string", "null"], "description": "Tên cửa hàng / công ty bán hàng"},
+    "seller":  {"type": ["string", "null"], "description": "Tên cửa hàng / công ty"},
     "address": {"type": ["string", "null"], "description": "Địa chỉ người bán"},
-    "date":    {"type": ["string", "null"], "description": "Ngày (và giờ) in trên hoá đơn"},
+    "date":    {"type": ["string", "null"], "description": "Ngày, giờ in trên hoá đơn"},
     "total":   {"type": ["string", "null"], "description": "Tổng tiền phải trả"}
   },
   "required": ["seller", "address", "date", "total"]
@@ -277,14 +285,12 @@ Yêu cầu trong lược đồ buộc mô hình giữ nguyên giá trị dạng 
 Việc tách khâu chuẩn hoá sang mã nguồn Python (\texttt{normalize.py}) và kiểm tra hậu kỳ qua \texttt{validator.py} giúp tránh tình trạng mỗi mô hình tự định dạng ngày tháng theo một kiểu khác nhau, đồng thời dễ kiểm soát lỗi khi đọc số tiền đa ngoại tệ.
 
 \subsection{Cơ sở dữ liệu SQLite}
-Kết quả thí nghiệm và dữ liệu tương tác được lưu trong tệp \texttt{invoices.db} bật chế độ WAL, đánh chỉ mục trên các cột hay truy vấn (\texttt{dataset/split}, \texttt{method}, \texttt{date\_iso}, \texttt{total\_num}, \texttt{currency}, \texttt{validation\_status}) và quản lý nâng cấp lược đồ qua \texttt{PRAGMA user\_version}. Cấu trúc gồm bốn bảng tóm tắt ở Bảng~\ref{tab:db_schema}. Ràng buộc \texttt{UNIQUE(doc\_id, method)} giúp ghi đè an toàn mà không làm mất bản sửa tay, đồng thời cho phép bỏ qua các hoá đơn đã chạy xong khi quá trình gọi API bị gián đoạn giữa chừng.
+Kết quả thí nghiệm và dữ liệu tương tác được lưu trong tệp \texttt{invoices.db}, bật chế độ WAL, có chỉ mục trên các cột thường truy vấn (\texttt{dataset/split}, \texttt{method}, \texttt{date\_iso}, \texttt{total\_num}, \texttt{currency}, \texttt{validation\_status}) và quản lý nâng cấp lược đồ bằng \texttt{PRAGMA user\_version}. Cơ sở dữ liệu gồm 4 bảng, tóm tắt ở Bảng~\ref{tab:db_schema}. Ràng buộc \texttt{UNIQUE(doc\_id, method)} cho phép ghi đè an toàn mà không mất bản sửa tay, đồng thời giúp bỏ qua các hoá đơn đã chạy xong khi quá trình gọi API bị gián đoạn.
 
 \begin{table}[H]
 \centering
-\caption{Lược đồ cơ sở dữ liệu SQLite (\texttt{invoices.db})}
-\label{tab:db_schema}
 {\small
-\begin{tabularx}{\linewidth}{|>{\hsize=0.76\hsize\linewidth=\hsize}Y|>{\hsize=1.26\hsize\linewidth=\hsize}Y|>{\hsize=0.98\hsize\linewidth=\hsize}Y|}
+\begin{tabularx}{\linewidth}{|l|>{\hsize=1.40\hsize\linewidth=\hsize}Y|>{\hsize=0.60\hsize\linewidth=\hsize}Y|}
 \hline
 \rowcolor{black!8} \textbf{Bảng} & \textbf{Các cột chính} & \textbf{Ý nghĩa} \\ \hline
 \texttt{documents} & \texttt{id, dataset, lang, split, image\_path, raw\_text} & Hoá đơn và text OCR đầu vào \\ \hline
@@ -293,24 +299,32 @@ Kết quả thí nghiệm và dữ liệu tương tác được lưu trong tệp
 \texttt{extraction\_errors} & \texttt{doc\_id, method, error\_type, error\_message, attempt\_count, created\_at} & Nhật ký lỗi và fallback khi gọi mô hình \\ \hline
 \end{tabularx}
 }
+\caption{Lược đồ cơ sở dữ liệu SQLite}
+\label{tab:db_schema}
 \end{table}
 
 \section{Thực nghiệm và Kết quả}
 
 \subsection{Cấu hình thực nghiệm}
-Các phương pháp cục bộ và khâu đánh giá chạy trên laptop ThinkPad T480s (Intel Core i5 thế hệ 8, 16 GB RAM, không có GPU rời, Windows 11) với Python 3.12.3 và Ollama cài bản lượng tử hoá Qwen2.5-3B Q4\_K\_M (khoảng 1,9 GB). Phiên bản Qwen2.5-7B (Q4, khoảng 4,7 GB) cùng khâu chạy VietOCR cho MC-OCR được thực hiện trên GPU T4 miễn phí của Google Colab, sau đó nhập kết quả về CSDL cục bộ.
+Các phương pháp cục bộ và khâu đánh giá chạy trên laptop ThinkPad T480s (Intel Core i5 thế hệ 8, RAM 16 GB, không có GPU rời, Windows 11) với Python 3.12.3. Mô hình cục bộ là Qwen2.5-3B bản lượng tử hoá Q4\_K\_M (khoảng 1,9 GB) chạy qua Ollama. Qwen2.5-7B (Q4, khoảng 4,7 GB) và khâu nhận dạng VietOCR cho MC-OCR chạy trên GPU T4 miễn phí của Google Colab, sau đó kết quả được nhập về CSDL cục bộ.
 
-Về phía API, DeepSeek (\texttt{deepseek-chat}, API phản hồi \texttt{model\_version} là \texttt{deepseek-flash}) được cấu hình \texttt{temperature = 0} và \texttt{max\_tokens = 600}. Toàn bộ năm phương pháp chính M0--M4 chạy đủ trên 347 hoá đơn test của SROIE và 200 hoá đơn test của MC-OCR với tuỳ chọn \texttt{--no-fallback --no-repair} nhằm phản ánh đúng năng lực gốc của từng mô hình. Nhóm cũng thử nghiệm thăm dò thêm hai API miễn phí là Gemini (\texttt{gemini-3.5-flash}) và Groq (\texttt{openai/gpt-oss-120b}) trên một phần SROIE trước khi bị chặn bởi giới hạn gói miễn phí (Bảng~\ref{tab:deploy_issues}).
+Về API, DeepSeek (\texttt{deepseek-chat}; API trả về \texttt{model\_version} là \texttt{deepseek-flash}) được cấu hình \texttt{temperature = 0} và \texttt{max\_tokens = 600}. Năm phương pháp chính M0-M4 được chạy đủ trên 347 hoá đơn test của SROIE và 200 hoá đơn test của MC-OCR, với hai tuỳ chọn \texttt{--no-fallback} và \texttt{--no-repair} để phản ánh đúng năng lực gốc của từng mô hình.
 
 \subsection{Kết quả tổng thể}
 Bảng~\ref{tab:sroie_res} và Bảng~\ref{tab:mcocr_res} tổng hợp chỉ số $F_1$ (\%) theo từng trường, Macro-F1 và soft Macro-F1 trên hai bộ kiểm thử; Hình~\ref{fig:macro_f1} trực quan hoá mức chênh lệch Macro-F1 giữa năm phương pháp.
 
 \begin{table}[H]
 \centering
-\caption{Kết quả trên SROIE (tiếng Anh, 347 hoá đơn test)}
-\label{tab:sroie_res}
 {\small
-\begin{tabularx}{\linewidth}{|Y|>{\centering\arraybackslash}p{1.2cm}|>{\centering\arraybackslash}p{1.3cm}|>{\centering\arraybackslash}p{1.1cm}|>{\centering\arraybackslash}p{1.1cm}|>{\centering\arraybackslash}p{1.5cm}|>{\centering\arraybackslash}p{1.7cm}|}
+\begin{tabularx}{\linewidth}{
+|>{\raggedright\arraybackslash}p{5.2cm}
+|>{\centering\arraybackslash}p{1.25cm}
+|>{\centering\arraybackslash}p{1.25cm}
+|>{\centering\arraybackslash}p{1.25cm}
+|>{\centering\arraybackslash}p{1.25cm}
+|>{\centering\arraybackslash}p{1.85cm}
+|>{\centering\arraybackslash}X|
+}
 \hline
 \rowcolor{black!8} \textbf{Phương pháp} & \textbf{seller} & \textbf{address} & \textbf{date} & \textbf{total} & \textbf{Macro-F1} & \textbf{Soft Macro-F1} \\ \hline
 M0. Regex (luật) & 64,0 & 56,5 & 90,3 & 64,4 & 68,8 & 72,9 \\ \hline
@@ -320,14 +334,22 @@ M3. Qwen2.5-3B (CPU) & 65,7 & 68,9 & \textbf{99,1} & 90,6 & 81,1 & 86,5 \\ \hlin
 M4. Qwen2.5-7B (Colab GPU) & 71,8 & 86,2 & 98,6 & 97,0 & 88,4 & 91,1 \\ \hline
 \end{tabularx}
 }
+\caption{Kết quả trên SROIE (tiếng Anh, 347 hoá đơn test)}
+\label{tab:sroie_res}
 \end{table}
 
 \begin{table}[H]
 \centering
-\caption{Kết quả trên MC-OCR (tiếng Việt, 200 hoá đơn test)}
-\label{tab:mcocr_res}
 {\small
-\begin{tabularx}{\linewidth}{|Y|>{\centering\arraybackslash}p{1.2cm}|>{\centering\arraybackslash}p{1.3cm}|>{\centering\arraybackslash}p{1.1cm}|>{\centering\arraybackslash}p{1.1cm}|>{\centering\arraybackslash}p{1.5cm}|>{\centering\arraybackslash}p{1.7cm}|}
+\begin{tabularx}{\linewidth}{
+|>{\raggedright\arraybackslash}p{5.2cm}
+|>{\centering\arraybackslash}p{1.25cm}
+|>{\centering\arraybackslash}p{1.25cm}
+|>{\centering\arraybackslash}p{1.25cm}
+|>{\centering\arraybackslash}p{1.25cm}
+|>{\centering\arraybackslash}p{1.85cm}
+|>{\centering\arraybackslash}X|
+}
 \hline
 \rowcolor{black!8} \textbf{Phương pháp} & \textbf{seller} & \textbf{address} & \textbf{date} & \textbf{total} & \textbf{Macro-F1} & \textbf{Soft Macro-F1} \\ \hline
 M0. Regex (luật) & 41,3 & 1,6 & 79,3 & 72,0 & 48,5 & 51,5 \\ \hline
@@ -337,6 +359,8 @@ M3. Qwen2.5-3B (CPU) & 44,9 & 20,1 & 86,8 & 73,4 & 56,3 & 65,4 \\ \hline
 M4. Qwen2.5-7B (Colab GPU) & 52,7 & 21,9 & 88,5 & 84,1 & 61,8 & 70,3 \\ \hline
 \end{tabularx}
 }
+\caption{Kết quả trên MC-OCR (tiếng Việt, 200 hoá đơn test)}
+\label{tab:mcocr_res}
 \end{table}
 
 \begin{figure}[H]
@@ -373,22 +397,49 @@ Bảng~\ref{tab:api_vs_public} và Hình~\ref{fig:speed_quality} tóm tắt đá
 
 \begin{table}[H]
 \centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{
+|>{\hsize=0.85\hsize\linewidth=\hsize}Y
+|>{\hsize=1.15\hsize\linewidth=\hsize}Y
+|>{\hsize=1.00\hsize\linewidth=\hsize}Y
+|>{\hsize=1.00\hsize\linewidth=\hsize}Y|}
+\hline
+\rowcolor{black!8}
+\textbf{Tiêu chí} &
+\textbf{M1/M2 DeepSeek (API)} &
+\textbf{M3 Qwen2.5-3B (CPU)} &
+\textbf{M4 Qwen2.5-7B (GPU)} \\ \hline
+
+Macro-F1 (SROIE) & 88,9 / 92,0 & 81,1 & 88,4 \\ \hline
+Macro-F1 (MC-OCR) & 64,9 / 69,6 & 56,3 & 61,8 \\ \hline
+Thời gian xử lý trung vị/hóa đơn &
+$\sim$1,0 s &
+$\sim$23 s &
+$\sim$3,7 s (SROIE); $\sim$2,7 s (MC-OCR) \\ \hline
+
+Token đầu vào/đầu ra trung bình &
+516 / 72 (ZS); 1.518 / 71 (FS) &
+546 / 94 &
+546 / 89 \\ \hline
+
+Tỷ lệ JSON hợp lệ & 100\% & 100\% & 100\% \\ \hline
+
+Chi phí/1.000 hóa đơn &
+$\sim$0,22 USD (ZS); $\sim$0,49 USD (FS) &
+Miễn phí (PC) &
+Miễn phí (Colab) \\ \hline
+
+Quyền riêng tư &
+Gửi ra máy chủ bên thứ ba &
+Xử lý tại máy &
+Tự quản lý \\ \hline
+
+\end{tabularx}
 \caption{So sánh API và mô hình công khai}
 \label{tab:api_vs_public}
-{\small
-\begin{tabularx}{\linewidth}{|>{\hsize=0.907\hsize\linewidth=\hsize}Y|>{\hsize=1.627\hsize\linewidth=\hsize}Y|>{\hsize=0.733\hsize\linewidth=\hsize}Y|>{\hsize=0.733\hsize\linewidth=\hsize}Y|}
-\hline
-\rowcolor{black!8} \textbf{Tiêu chí} & \textbf{M1/M2 DeepSeek (API)} & \textbf{M3 Qwen2.5-3B (CPU)} & \textbf{M4 Qwen2.5-7B (GPU)} \\ \hline
-Macro-F1 SROIE & 88,9 / 92,0 & 81,1 & 88,4 \\ \hline
-Macro-F1 MC-OCR & 64,9 / 69,6 & 56,3 & 61,8 \\ \hline
-Thời gian trung vị / hoá đơn & $\sim$1,0 s & $\sim$23 s & $\sim$3,7 s (SROIE) / $\sim$2,7 s (MC-OCR) \\ \hline
-Token vào / ra TB & 516 / 72 (ZS); 1.518 / 71 (FS) & 546 / 94 & 546 / 89 \\ \hline
-JSON hợp lệ & 100\% & 100\% & 100\% \\ \hline
-Chi phí & $\sim$\$0,22 / 1.000 hoá đơn (ZS); $\sim$\$0,49 / 1.000 hoá đơn (FS) & Miễn phí (laptop) & Miễn phí (Colab) \\ \hline
-Quyền riêng tư & Gửi ra máy chủ bên thứ ba & Dữ liệu tại máy & Tự quản lý \\ \hline
-\end{tabularx}
-}
 \end{table}
+
 
 \begin{figure}[H]
 \centering
@@ -397,15 +448,15 @@ Quyền riêng tư & Gửi ra máy chủ bên thứ ba & Dữ liệu tại máy 
 \label{fig:speed_quality}
 \end{figure}
 
-Xét về hiệu quả vận hành trên Hình~\ref{fig:speed_quality} (biểu diễn bốn cấu hình LLM theo thang thời gian log, bỏ qua M0 Regex do độ trễ gần bằng 0 ms), các phương pháp phân tách rõ thành ba vùng tốc độ. Nhóm DeepSeek nằm sát mốc 1 giây mỗi hoá đơn với chi phí tính theo đơn giá \$0,27/1M token vào và \$1,10/1M token ra rơi vào khoảng \$0,22 (5.550 VNĐ) cho 1.000 hoá đơn zero-shot và \$0,49 (12.394 VNĐ) cho 1.000 hoá đơn few-shot, đổi lại toàn bộ chứng từ phải gửi qua máy chủ bên thứ ba. Ở vùng giữa của Hình~\ref{fig:speed_quality}, Qwen2.5-7B trên GPU giữ nguyên dữ liệu nội bộ nhưng trên SROIE đạt Macro-F1 gần tương đương DeepSeek zero-shot (88,4\% so với 88,9\%) với độ trễ cao hơn khoảng 3 lần (2,7--3,7 giây). Phiên bản nhẹ hơn là Qwen2.5-3B dạt sang hẳn phía phải biểu đồ với trung vị khoảng 23 giây mỗi hoá đơn trên CPU laptop (riêng MC-OCR có những mẫu dài khiến trung bình lên tới 79 giây) và giảm sút rõ rệt ở hai trường chuỗi tự do là \textit{seller} và \textit{address}.
+Xét về hiệu quả vận hành trên Hình~\ref{fig:speed_quality} (biểu diễn bốn cấu hình LLM theo thang thời gian log, bỏ qua M0 Regex do độ trễ gần bằng 0ms), các phương pháp phân tách rõ thành ba vùng tốc độ. Nhóm DeepSeek nằm sát mốc 1s mỗi hoá đơn với chi phí tính theo đơn giá \$0,27/1M token vào và \$1,10/1M token ra rơi vào khoảng \$0,22 (5.550 VNĐ) cho 1000 hoá đơn zero-shot và \$0,49 (12.394 VNĐ) cho 1.000 hoá đơn few-shot, đổi lại toàn bộ chứng từ phải gửi qua máy chủ bên thứ ba. Ở vùng giữa của Hình~\ref{fig:speed_quality}, Qwen2.5-7B trên GPU giữ nguyên dữ liệu nội bộ nhưng trên SROIE đạt Macro-F1 gần tương đương DeepSeek zero-shot (88,4\% so với 88,9\%) với độ trễ cao hơn khoảng 3 lần (2,7-3,7s). Phiên bản nhẹ hơn là Qwen2.5-3B dạt sang hẳn phía phải biểu đồ với trung vị khoảng 23s mỗi hoá đơn trên CPU laptop (riêng MC-OCR có những mẫu dài khiến trung bình lên tới 79s) và giảm sút rõ rệt ở hai trường chuỗi tự do là \textit{seller} và \textit{address}.
 
 \subsection{Kiểm định thống kê, Tập con sạch MC-OCR và Đánh giá bộ Validator}
 
-\paragraph{Kiểm định thống kê.} Đồ án dùng phương pháp Bootstrap cặp 2.000 lần lặp và kiểm định McNemar để kiểm tra tính ổn định của các mức chênh lệch. Trên SROIE, cặp sát nút giữa \texttt{deepseek-zs} (88,9\%, CI95 [87,2; 90,5]) và \texttt{qwen2.5-7b} (88,4\%, CI95 [86,7; 89,9]) chỉ chênh $+0{,}58\%$ với $p_{\text{boot}} = 0{,}3600$ ($p_{\text{McNemar}} = 0{,}3711$), tức chưa đủ cơ sở kết luận mô hình API vượt trội hơn bản 7B ở chế độ zero-shot. Trái lại, trên MC-OCR cặp này chênh $+3{,}06\%$ ($p_{\text{boot}} = 0{,}0005$), phản ánh lợi thế xử lý tiếng Việt nhiễu của DeepSeek. Lợi ích khi chuyển từ zero-shot sang few-shot trên DeepSeek ($+3{,}06\%$ ở SROIE, $+4{,}69\%$ ở MC-OCR) và khi nâng kích thước mô hình từ Qwen2.5-3B lên 7B ($+7{,}28\%$ ở SROIE, $+5{,}53\%$ ở MC-OCR) đều đạt ý nghĩa thống kê rõ rệt ($p_{\text{boot}} < 0{,}001$).
+\textbf{Kiểm định thống kê:} Đồ án dùng phương pháp Bootstrap cặp 2000 lần lặp và kiểm định McNemar để kiểm tra tính ổn định của các mức chênh lệch. Trên SROIE, cặp sát nút giữa \texttt{deepseek-zs} (88,9\%, CI95 [87,2; 90,5]) và \texttt{qwen2.5-7b} (88,4\%, CI95 [86,7; 89,9]) chỉ chênh $+0{,}58\%$ với $p_{\text{boot}} = 0{,}3600$ ($p_{\text{McNemar}} = 0{,}3711$), tức chưa đủ cơ sở kết luận mô hình API vượt trội hơn bản 7B ở chế độ zero-shot. Trái lại, trên MC-OCR cặp này chênh $+3{,}06\%$ ($p_{\text{boot}} = 0{,}0005$), phản ánh lợi thế xử lý tiếng Việt nhiễu của DeepSeek. Lợi ích khi chuyển từ zero-shot sang few-shot trên DeepSeek ($+3{,}06\%$ ở SROIE, $+4{,}69\%$ ở MC-OCR) và khi nâng kích thước mô hình từ Qwen2.5-3B lên 7B ($+7{,}28\%$ ở SROIE, $+5{,}53\%$ ở MC-OCR) đều đạt ý nghĩa thống kê rõ rệt ($p_{\text{boot}} < 0{,}001$).
 
-\paragraph{Tập con sạch của MC-OCR.} Do tập test MC-OCR chứa nhiều mẫu thiếu nhãn hoặc nhãn ngày sai định dạng, nhóm tách riêng tập con sạch gồm 147 trên 200 hoá đơn sau khi loại 49 mẫu khuyết nhãn gold và 5 mẫu có ngày gold bất hợp lệ (có mẫu trùng cả hai lỗi). Trên tập 147 mẫu này, Macro-F1 của \texttt{deepseek-fs} tăng từ 69,6\% lên 74,8\% (với \textit{date} đạt 97,6\% và \textit{total} đạt 91,2\%), còn \texttt{qwen2.5-7b} tăng từ 61,8\% lên 66,8\%. Phân tích theo chuỗi bán lẻ trên cả 200 mẫu cho thấy sự phân bố lệch lớn: \texttt{VinCommerce} (63 mẫu) và \texttt{MINIMART ANAN} (53 mẫu) chiếm tới 58\% tập test. Trên nhóm \texttt{MINIMART ANAN}, nơi tên cửa hàng và địa chỉ in rõ ràng trên hoá đơn, \texttt{deepseek-fs} đạt 92,0\%, trong khi ở \texttt{VinCommerce} chỉ đạt 65,9\% và nhóm các cửa hàng còn lại đạt 56,7\%.
+\textbf{Tập con sạch của MC-OCR:} Do tập test MC-OCR chứa nhiều mẫu thiếu nhãn hoặc nhãn ngày sai định dạng, nhóm tách riêng tập con sạch gồm 147 trên 200 hoá đơn sau khi loại 49 mẫu khuyết nhãn gold và 5 mẫu có ngày gold bất hợp lệ (có mẫu trùng cả hai lỗi). Trên tập 147 mẫu này, Macro-F1 của \texttt{deepseek-fs} tăng từ 69,6\% lên 74,8\% (với \textit{date} đạt 97,6\% và \textit{total} đạt 91,2\%), còn \texttt{qwen2.5-7b} tăng từ 61,8\% lên 66,8\%. Phân tích theo chuỗi bán lẻ trên cả 200 mẫu cho thấy sự phân bố lệch lớn: \texttt{VinCommerce} (63 mẫu) và \texttt{MINIMART ANAN} (53 mẫu) chiếm tới 58\% tập test. Trên nhóm \texttt{MINIMART ANAN}, nơi tên cửa hàng và địa chỉ in rõ ràng trên hoá đơn, \texttt{deepseek-fs} đạt 92,0\%, trong khi ở \texttt{VinCommerce} chỉ đạt 65,9\% và nhóm các cửa hàng còn lại đạt 56,7\%.
 
-\paragraph{Đánh giá định lượng bộ Validator.} Chạy \texttt{eval\_validator.py} trên toàn bộ 2.735 bản ghi kết quả của M0--M4 mà không tham chiếu nhãn gold thu được 2.522 bản ghi trạng thái \texttt{valid}, 177 \texttt{invalid} và 36 \texttt{warning}. Đối chiếu với lỗi thực tế cho thấy bộ kiểm tra đạt Precision = 76,53\% và tỉ lệ báo động giả thấp (FAR = 3,71\%), nhưng Recall chỉ đạt 11,74\%. Các luật bắt lỗi đặc thù như \texttt{ADDRESS\_NOT\_IN\_TEXT} (24/24), \texttt{SELLER\_NOT\_IN\_TEXT} (3/3), \texttt{SELLER\_EQUALS\_ADDRESS} (3/3) và \texttt{INVALID\_DATE} (95/97 -- 97,9\%) rất đáng tin cậy. Tuy nhiên, giới hạn cố hữu của một validator hậu kiểm không có nhãn chuẩn là nó không thể phát hiện trường hợp mô hình chọn nhầm con số có thật trên hoá đơn (như lấy tiền khách đưa thay vì tổng tiền) hoặc cắt thiếu tên cửa hàng; đây là lý do Recall chỉ dừng ở 11,74\%. Ngoài ra, mã lỗi \texttt{INVALID\_TOTAL\_OCR} mới đạt độ chính xác 44,9\% (35/78) do còn bắt nhầm một số chuỗi tiền hợp lệ có ký tự phân cách hoặc ghi chú đi kèm.
+\textbf{Đánh giá định lượng bộ Validator:} Chạy \texttt{eval\_validator.py} trên toàn bộ 2.735 bản ghi kết quả của M0-M4 mà không tham chiếu nhãn gold thu được 2.522 bản ghi trạng thái \texttt{valid}, 177 \texttt{invalid} và 36 \texttt{warning}. Đối chiếu với lỗi thực tế cho thấy bộ kiểm tra đạt Precision = 76,53\% và tỉ lệ báo động giả thấp (FAR = 3,71\%), nhưng Recall chỉ đạt 11,74\%. Các luật bắt lỗi đặc thù như \texttt{ADDRESS\_NOT\_IN\_TEXT} (24/24), \texttt{SELLER\_NOT\_IN\_TEXT} (3/3), \texttt{SELLER\_EQUALS\_ADDRESS} (3/3) và \texttt{INVALID\_DATE} (95/97 - 97,9\%) rất đáng tin cậy. Tuy nhiên, giới hạn cố hữu của một validator hậu kiểm không có nhãn chuẩn là nó không thể phát hiện trường hợp mô hình chọn nhầm con số có thật trên hoá đơn (như lấy tiền khách đưa thay vì tổng tiền) hoặc cắt thiếu tên cửa hàng; đây là lý do Recall chỉ dừng ở 11,74\%. Ngoài ra, mã lỗi \texttt{INVALID\_TOTAL\_OCR} mới đạt độ chính xác 44,9\% (35/78) do còn bắt nhầm một số chuỗi tiền hợp lệ có ký tự phân cách hoặc ghi chú đi kèm.
 
 \subsection{Zero-shot so với few-shot}
 Bổ sung hai ví dụ mẫu giúp Macro-F1 của DeepSeek tăng 3,1 điểm trên SROIE (từ 88,9\% lên 92,0\%) và 4,7 điểm trên MC-OCR (từ 64,9\% lên 69,6\%). Cải thiện tập trung chủ yếu ở trường \textit{seller} (70,0\% lên 81,8\% trên SROIE; 65,3\% lên 72,0\% trên MC-OCR), vì các ví dụ cho mô hình thấy trực tiếp ranh giới trích xuất của từng bộ dữ liệu, chẳng hạn bỏ qua mã đăng ký doanh nghiệp ở SROIE hoặc gán tên pháp nhân \texttt{"VinCommerce"} ở MC-OCR. Đổi lại, lượng token đầu vào trung bình tăng gấp 2,94 lần (từ 516 lên 1.518 token mỗi hoá đơn).
@@ -439,7 +490,7 @@ Nhóm lỗi phổ biến nhất trên SROIE thuộc dạng \textit{partial} ở 
 
 Trên MC-OCR, lỗi \textit{near-match} chiếm tỉ lệ lớn ở địa chỉ (44 ca với DeepSeek few-shot, 52 ca với Qwen2.5-7B) do VietOCR nhận dạng nhầm dấu thanh tiếng Việt, như \texttt{"Chợ Sủi Phù Thị"} thay cho \texttt{"Chợ Sủi Phú Thị"} hoặc \texttt{"TP Cẩm Hà"} thay cho \texttt{"TP Cẩm Phả"}. Sai sót ở tầng OCR cũng lan sang số tiền, chẳng hạn một hoá đơn có văn bản OCR in \texttt{"22.000"} trong khi giá trị thật là \texttt{"222.000"}, hoặc nhãn gốc tự ghi chữ \texttt{"B.119.014"} đối lập với \texttt{"3.119.014"} mà mô hình trích ra.
 
-Hai nguyên nhân còn lại bắt nguồn từ sự nhập nhằng ngữ nghĩa trên hoá đơn và từ chính quy ước của bộ dữ liệu. Ở các hoá đơn in liền nhau cả dòng \texttt{TOTAL RM42.88} và \texttt{CASH RM42.90}, mô hình đôi khi lấy nhầm số tiền khách đưa thay vì tổng hoá đơn. Trong MC-OCR, các hoá đơn chuỗi VinMart thường chỉ in tên cửa hàng dạng \texttt{"VM+ QNH 88 Trần Phú"} nhưng nhãn lại gán tên công ty mẹ là \texttt{"VinCommerce"}, khiến mô hình gần như không thể đoán đúng nếu thiếu ví dụ mẫu. Ngoài ra, tập kiểm thử MC-OCR còn tồn tại các lỗi nhãn như ngày không hợp lệ (\texttt{13/88/2020}, \texttt{19/09/20199}), nhầm tiền khách trả (200.000) thành tổng hoá đơn (74.000), cùng khoảng 8--15\% số mẫu bị khuyết nhãn gold ở một vài trường.
+Hai nguyên nhân còn lại bắt nguồn từ sự nhập nhằng ngữ nghĩa trên hoá đơn và từ chính quy ước của bộ dữ liệu. Ở các hoá đơn in liền nhau cả dòng \texttt{TOTAL RM42.88} và \texttt{CASH RM42.90}, mô hình đôi khi lấy nhầm số tiền khách đưa thay vì tổng hoá đơn. Trong MC-OCR, các hoá đơn chuỗi VinMart thường chỉ in tên cửa hàng dạng \texttt{"VM+ QNH 88 Trần Phú"} nhưng nhãn lại gán tên công ty mẹ là \texttt{"VinCommerce"}, khiến mô hình gần như không thể đoán đúng nếu thiếu ví dụ mẫu. Ngoài ra, tập kiểm thử MC-OCR còn tồn tại các lỗi nhãn như ngày không hợp lệ (\texttt{13/88/2020}, \texttt{19/09/20199}), nhầm tiền khách trả (200.000) thành tổng hoá đơn (74.000), cùng khoảng 8-15\% số mẫu bị khuyết nhãn gold ở một vài trường.
 
 \subsection{Một lỗi của chính hệ thống đánh giá}
 Trong giai đoạn rà soát lỗi, nhóm phát hiện hàm chuẩn hoá ngày ban đầu đã tách sai chuỗi \texttt{"11/08/2020-21-19"} thành năm 2020, tháng 21 và bắt nhầm cụm giờ trong chuỗi \texttt{"21:05:55 - 14/08/2020"}. Hàm \texttt{norm\_date()} trong \texttt{src/normalize.py} sau đó được sửa lại để ưu tiên định dạng năm 4 chữ số và kiểm tra biên ngày tháng hợp lệ, rồi toàn bộ kết quả của năm phương pháp đã được chấm lại đồng bộ. Tình huống này cho thấy chính mã nguồn tiền xử lý và đánh giá cũng cần được kiểm thử độc lập, tránh đổ oan sai số cho mô hình.
@@ -481,7 +532,7 @@ Khi chuyển từ chạy thử nghiệm hàng loạt sang vận hành tương t�
 
 Để bảo đảm tính ổn định trên môi trường Windows 11 bật Smart App Control (vốn chặn các tệp DLL chưa ký số như \texttt{pydantic\_core} hoặc \texttt{rpds-py}), lớp kiểm tra dữ liệu ba tầng (\texttt{src/validator.py}) trong khối giữa của Hình~\ref{fig:system_architecture} được viết hoàn toàn bằng Python chuẩn cùng \texttt{rapidfuzz}. Tầng 1 kiểm tra văn bản rỗng hoặc quá ngắn (tối thiểu 10 ký tự), chuẩn hoá NFC, loại ký tự điều khiển, nhận diện ngôn ngữ (\texttt{vi}/\texttt{en}) và áp trần độ dài theo từng mô hình (chẳng hạn 9.000 ký tự cho Qwen2.5 bản 3B/7B và 15.000 ký tự cho DeepSeek/Gemini). Tầng 2 tách và kiểm tra cú pháp JSON khớp bốn khoá kiểu chuỗi hoặc \texttt{null}, còn Tầng 3 xác thực ngày lịch qua \texttt{datetime.date}, tách ngoại tệ (\texttt{VND}/\texttt{MYR}/\texttt{UNKNOWN}), phát hiện chữ cái lẫn trong số tiền và đối chiếu mờ với văn bản gốc ở ngưỡng 75 điểm nhằm cảnh báo hallucination trước khi trả kết quả kèm cảnh báo về giao diện hậu kiểm.
 
-Ở tầng điều phối (\texttt{src/service.py}, \texttt{src/extractors/llm.py}), hệ thống kiểm tra biến môi trường trong \texttt{.env} (tránh crash vì key mẫu hoặc thiếu tệp), kiểm tra nhanh tình trạng dịch vụ Ollama trong 2 giây (\texttt{check\_ollama\_health()}) và áp dụng retry theo cấp số nhân cho các lỗi mạng hay quá tải tạm thời. Khi mô hình sinh JSON sai cú pháp ở Tầng 2, hàm \texttt{repair\_json\_extract()} thực hiện tự sửa tối đa một lần; nếu API vẫn gặp lỗi hoặc quá thời gian chờ trong luồng chạy thời gian thực trên Web UI, nhánh điều khiển chuyển sang chuỗi dự phòng \texttt{DeepSeek API} $\rightarrow$ \texttt{Qwen2.5-3B} $\rightarrow$ \texttt{Regex} (được biểu diễn bằng nhánh Fallback trên Hình~\ref{fig:system_architecture}) và ghi ngoại lệ vào bảng \texttt{extraction\_errors}. Bộ kiểm thử đơn vị trong \texttt{tests/} gồm 24 test case tự động bao phủ các module chuẩn hoá, CSDL, validator, cơ chế chịu lỗi, kiểm định thống kê và Web API.
+Ở tầng điều phối (\texttt{src/service.py}, \texttt{src/extractors/llm.py}), hệ thống kiểm tra biến môi trường trong \texttt{.env} (tránh crash vì key mẫu hoặc thiếu tệp), kiểm tra nhanh tình trạng dịch vụ Ollama trong 2s (\texttt{check\_ollama\_health()}) và áp dụng retry theo cấp số nhân cho các lỗi mạng hay quá tải tạm thời. Khi mô hình sinh JSON sai cú pháp ở Tầng 2, hàm \texttt{repair\_json\_extract()} thực hiện tự sửa tối đa một lần; nếu API vẫn gặp lỗi hoặc quá thời gian chờ trong luồng chạy thời gian thực trên Web UI, nhánh điều khiển chuyển sang chuỗi dự phòng \texttt{DeepSeek API} $\rightarrow$ \texttt{Qwen2.5-3B} $\rightarrow$ \texttt{Regex} (được biểu diễn bằng nhánh Fallback trên Hình~\ref{fig:system_architecture}) và ghi ngoại lệ vào bảng \texttt{extraction\_errors}. Bộ kiểm thử đơn vị trong \texttt{tests/} gồm 24 test case tự động bao phủ các module chuẩn hoá, CSDL, validator, cơ chế chịu lỗi, kiểm định thống kê và Web API.
 
 Ở hai lớp đầu và cuối trên Hình~\ref{fig:system_architecture}, phần giao diện người dùng (\texttt{src/app.py}, \texttt{src/web/}) sử dụng \texttt{ThreadingHTTPServer} thuần Python chỉ mở tại \texttt{127.0.0.1}, kiểm tra header \texttt{Origin} và giới hạn kích thước dữ liệu gửi lên ở mức 5 MB. Các tác vụ trích rút gửi qua \texttt{/api/extract} chạy bất đồng bộ qua \texttt{ThreadPoolExecutor} (kèm \texttt{Semaphore(1)} tránh nghẽn chéo khi gọi Ollama CPU) và cập nhật trạng thái qua polling \texttt{/api/jobs/<id>}. Giao diện hỗ trợ nhận dạng ảnh tải lên qua endpoint \texttt{/api/ocr} (gọi Gemini Vision hoặc DeepSeek Vision), chỉnh sửa thủ công Human-in-the-loop và lưu qua \texttt{/api/save} vào các cột \texttt{final\_*} với cờ \texttt{reviewed = 1}, lọc tra cứu có phân trang (tuỳ chọn 20/50/100 dòng mỗi trang, tối đa 500 trên API) kèm tổng hợp tiền tệ tách riêng theo từng \texttt{currency}, xuất JSON/CSV và tách biệt mẫu người dùng (\texttt{split = 'user'}) cùng chế độ chạy thử dry-run cho mẫu \texttt{test} để không làm bẩn dữ liệu benchmark. Tuy nhiên, phiên bản Web UI hiện tại mới chỉ lưu trạng thái job trên RAM (mất tiến trình đang chạy nếu khởi động lại server), chưa có xác thực người dùng cho môi trường nhiều tài khoản và chức năng OCR ảnh vẫn phụ thuộc hoàn toàn vào Vision API bên ngoài do máy cục bộ chưa cài engine OCR offline.
 
@@ -493,10 +544,10 @@ Ngoài các điểm chưa tối ưu đã đề cập ở phần đánh giá vali
 \subsection{Kết luận}
 Đồ án đã hoàn thiện đường ống xử lý hoá đơn từ văn bản OCR sang JSON và CSDL SQLite, đồng thời đối chiếu năm phương pháp trên 547 hoá đơn kiểm thử song ngữ cùng các kiểm định thống kê cần thiết. Trên tập dữ liệu tiếng Anh SROIE và tiếng Việt MC-OCR, các mô hình ngôn ngữ lớn vượt trội hoàn toàn phương pháp dựa trên luật: DeepSeek few-shot đạt Macro-F1 lần lượt là 92,0\% và 69,6\% (tăng lên 74,8\% trên tập con sạch MC-OCR), cao hơn nhiều so với mức 68,8\% và 48,5\% của regex.
 
-Kết quả thực nghiệm cũng cho thấy ranh giới lựa chọn rõ ràng giữa API và mô hình công khai. API DeepSeek đạt độ chính xác cao nhất và tốc độ ổn định ở mức 1 giây mỗi hoá đơn với chi phí thấp, thích hợp cho hệ thống ưu tiên tốc độ triển khai và chấp nhận gửi dữ liệu ra ngoài. Ở hướng tự chủ hạ tầng, Qwen2.5-7B đạt 88,4\% trên SROIE -- tiệm cận mức 88,9\% của API zero-shot -- trở thành phương án khả thi khi yêu cầu giữ dữ liệu nội bộ, trong khi bản 3B chạy CPU tuy miễn phí và chạy được trên laptop phổ thông nhưng còn chậm ($\sim$23 giây) và yếu ở trường tự do. Ràng buộc đầu ra bằng JSON Schema hoặc JSON mode bảo đảm 100\% đầu ra hợp lệ về cú pháp, song chất lượng OCR đầu vào và độ sạch của nhãn gốc vẫn là yếu tố chặn trên đối với tiếng Việt.
+Kết quả thực nghiệm cũng cho thấy ranh giới lựa chọn rõ ràng giữa API và mô hình công khai. API DeepSeek đạt độ chính xác cao nhất và tốc độ ổn định ở mức 1s mỗi hoá đơn với chi phí thấp, thích hợp cho hệ thống ưu tiên tốc độ triển khai và chấp nhận gửi dữ liệu ra ngoài. Ở hướng tự chủ hạ tầng, Qwen2.5-7B đạt 88,4\% trên SROIE - tiệm cận mức 88,9\% của API zero-shot - trở thành phương án khả thi khi yêu cầu giữ dữ liệu nội bộ, trong khi bản 3B chạy CPU tuy miễn phí và chạy được trên laptop phổ thông nhưng còn chậm ($\sim$23s) và yếu ở trường tự do. Ràng buộc đầu ra bằng JSON Schema hoặc JSON mode bảo đảm 100\% đầu ra hợp lệ về cú pháp, song chất lượng OCR đầu vào và độ sạch của nhãn gốc vẫn là yếu tố chặn trên đối với tiếng Việt.
 
 \subsection{Hướng phát triển}
-Để thu hẹp khoảng cách chất lượng trên hoá đơn tiếng Việt, hướng tiếp theo cần ưu tiên xử lý trực tiếp ảnh thô bằng mô hình OCR tiếng Việt chính xác hơn hoặc chuyển sang các mô hình đa phương thức đọc đồng thời ảnh, văn bản và toạ độ bố cục (như nhóm LayoutLM hoặc tinh chỉnh LoRA cho Qwen2.5 trên tập train MC-OCR). Về mặt nghiệp vụ kế toán, lược đồ JSON nên mở rộng thêm danh sách mặt hàng (\textit{line items}), số lượng, đơn giá, thuế suất và mã số thuế để thực hiện kiểm tra chéo tổng thành tiền thay vì chỉ trích rút bốn trường tổng quát.
+Để thu hẹp khoảng cách chất lượng trên hoá đơn tiếng Việt, hướng tiếp theo cần ưu tiên xử lý trực tiếp ảnh thô bằng mô hình OCR tiếng Việt chính xác hơn hoặc chuyển sang các mô hình đa phương thức đọc đồng thời ảnh, văn bản và toạ độ bố cục (như nhóm LayoutLM hoặc tinh chỉnh LoRA cho Qwen2.5 trên tập train MC-OCR). Về mặt nghiệp vụ kế toán, lược đồ JSON nên mở rộng thêm danh sách mặt hàng (\textit{line items}), số lượng, đơn giá, thuế suất và mã số thuế để thực hiện kiểm tra chéo tổng thành tiền thay vì chỉ trích rút 4 trường tổng quát.
 
 Ở tầng suy luận và ứng dụng, việc chọn ví dụ few-shot động theo độ tương đồng hoá đơn (retrieval) kết hợp cơ chế tự ước lượng độ tin cậy sẽ giúp giảm số ca cần con người hậu kiểm thủ công. Đồng thời, Web UI hiện có cần được bổ sung hàng đợi tác vụ bền vững thay cho lưu trữ trên RAM, hỗ trợ xác thực phân quyền đa người dùng, tích hợp engine OCR cục bộ để khép kín hoàn toàn dữ liệu và cung cấp kết nối API sang các phần mềm kế toán hoặc ERP.
 
@@ -510,7 +561,7 @@ Kết quả thực nghiệm cũng cho thấy ranh giới lựa chọn rõ ràng 
 \item Qwen Team, ``Qwen2.5 Technical Report,'' arXiv:2412.15115, 2024.
 \item DeepSeek-AI, ``DeepSeek-V3 Technical Report,'' arXiv:2412.19437, 2024.
 \item D. Q. Nguyen, A. T. Nguyen, ``PhoBERT: Pre-trained language models for Vietnamese,'' \textit{Findings of EMNLP}, 2020.
-\item Q. Pham, ``VietOCR -- Nhận dạng tiếng Việt sử dụng Transformer và AttentionOCR,'' GitHub: \texttt{pbcquoc/vietocr}.
+\item Q. Pham, ``VietOCR - Nhận dạng tiếng Việt sử dụng Transformer và AttentionOCR,'' GitHub: \texttt{pbcquoc/vietocr}.
 \item Ollama, ``Structured Outputs Documentation,'' \url{https://ollama.com}.
 \item D. Jurafsky, J. H. Martin, \textit{Speech and Language Processing} (3rd ed. draft), Chapter on Information Extraction.
 \end{enumerate}
@@ -519,7 +570,7 @@ Kết quả thực nghiệm cũng cho thấy ranh giới lựa chọn rõ ràng 
 \section*{Phụ lục}
 \addcontentsline{toc}{section}{Phụ lục}
 
-\subsection*{A. System prompt dùng chung cho M1--M4}
+\subsection*{A. System prompt dùng chung cho M1-M4}
 \begin{Verbatim}[fontsize=\small,breaklines=true]
 You are an information extraction system for retail receipts (English or Vietnamese).
 Given the OCR text of ONE receipt, return a JSON object with exactly these keys:
@@ -529,36 +580,36 @@ Given the OCR text of ONE receipt, return a JSON object with exactly these keys:
 - "total": the final amount the customer must pay (after tax/discount/rounding), copied as printed, digits and separators only
 Rules: copy values from the text, do not translate or reformat; fix nothing except obvious spacing; use null if a field is not present. Output JSON only.
 \end{Verbatim}
-Đầu vào người dùng có dạng \texttt{Receipt OCR text: <<< \dots >>>}. Với few-shot, 2 hoá đơn mẫu và JSON đáp án của chúng được chèn trước dưới dạng các lượt hội thoại.
+Đầu vào người dùng có dạng \texttt{Receipt OCR text: $<<< \dots >>>$}. Với few-shot, 2 hoá đơn mẫu và JSON đáp án của chúng được chèn trước dưới dạng các lượt hội thoại.
 
-\subsection*{B. Cấu trúc mã nguồn và cách chạy}
-\begin{Verbatim}[fontsize=\small,breaklines=true]
-ProjectNLP/
-|-- colab/01_mcocr_ocr.ipynb        # OCR MC-OCR bằng VietOCR (Colab GPU)
-|-- colab/02_qwen7b_extract.ipynb   # Qwen2.5 3B/7B zero-shot & few-shot (Colab GPU)
-|-- src/download_data.py            # Tải dataset SROIE/MC-OCR từ Kaggle
-|-- src/load_data.py                # Đọc SROIE/MC-OCR -> JSONL + SQLite
-|-- src/schema.py                   # JSON Schema + kiểm tra đầu ra
-|-- src/normalize.py                # Chuẩn hoá ngày/tiền/chuỗi
-|-- src/validator.py                # Lõi kiểm tra dữ liệu 3 tầng thuần Python
-|-- src/service.py                  # Orchestrator + Repair Retry + Fallback Chain
-|-- src/app.py, src/web/            # Web UI (127.0.0.1, Vision OCR, Job polling, phân trang)
-|-- src/extractors/regex_baseline.py, llm.py
-|-- src/run_experiment.py           # Chạy 1 phương pháp, lưu SQLite
-|-- src/export_for_colab.py, import_colab_results.py
-|-- src/backfill_normalized.py, eval_validator.py
-|-- src/evaluate.py, analyze.py     # P/R/F1, Bootstrap CI 95%, McNemar, biểu đồ
-|-- tests/                          # Bộ kiểm thử tự động unittest (24 tests)
-+-- invoices.db                     # Cơ sở dữ liệu kết quả (WAL + 4 bảng)
+% \subsection*{B. Cấu trúc mã nguồn và cách chạy}
+% \begin{Verbatim}[fontsize=\small,breaklines=true]
+% ProjectNLP/
+% |-- colab/01_mcocr_ocr.ipynb        # OCR MC-OCR bằng VietOCR (Colab GPU)
+% |-- colab/02_qwen7b_extract.ipynb   # Qwen2.5 3B/7B zero-shot & few-shot (Colab GPU)
+% |-- src/download_data.py            # Tải dataset SROIE/MC-OCR từ Kaggle
+% |-- src/load_data.py                # Đọc SROIE/MC-OCR -> JSONL + SQLite
+% |-- src/schema.py                   # JSON Schema + kiểm tra đầu ra
+% |-- src/normalize.py                # Chuẩn hoá ngày/tiền/chuỗi
+% |-- src/validator.py                # Lõi kiểm tra dữ liệu 3 tầng thuần Python
+% |-- src/service.py                  # Orchestrator + Repair Retry + Fallback Chain
+% |-- src/app.py, src/web/            # Web UI (127.0.0.1, Vision OCR, Job polling, phân trang)
+% |-- src/extractors/regex_baseline.py, llm.py
+% |-- src/run_experiment.py           # Chạy 1 phương pháp, lưu SQLite
+% |-- src/export_for_colab.py, import_colab_results.py
+% |-- src/backfill_normalized.py, eval_validator.py
+% |-- src/evaluate.py, analyze.py     # P/R/F1, Bootstrap CI 95%, McNemar, biểu đồ
+% |-- tests/                          # Bộ kiểm thử tự động unittest (24 tests)
+% +-- invoices.db                     # Cơ sở dữ liệu kết quả (WAL + 4 bảng)
 
-# Các lệnh chính:
-python src/download_data.py
-python src/load_data.py
-python src/run_experiment.py --method deepseek-fs --dataset mcocr
-python src/evaluate.py --ci
-python src/eval_validator.py
-python -m unittest discover -s tests -v
-python src/app.py --port 8000
-\end{Verbatim}
+% # Các lệnh chính:
+% python src/download_data.py
+% python src/load_data.py
+% python src/run_experiment.py --method deepseek-fs --dataset mcocr
+% python src/evaluate.py --ci
+% python src/eval_validator.py
+% python -m unittest discover -s tests -v
+% python src/app.py --port 8000
+% \end{Verbatim}
 
 \end{document}
