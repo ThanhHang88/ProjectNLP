@@ -1,5 +1,8 @@
-# Bí mật (API keys)
+# Bí mật (API keys) & bản sao lưu DB
 .env
+invoices.db.bak
+*.db-wal
+*.db-shm
 
 # Môi trường / thư viện cài lại được
 .venv/

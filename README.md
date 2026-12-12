@@ -131,11 +131,13 @@ python src/import_colab_results.py colab/qwen2.5-7b_results.jsonl --method qwen2
 Các method khác có sẵn: `gemini-zs`, `gemini-fs`, `gptoss120b-zs`, `gptoss120b-fs` (cần `GEMINI_API_KEY` / `GROQ_API_KEY`;
 gói miễn phí bị giới hạn mạnh, xem Chương 7 báo cáo).
 
-### 6. Đánh giá, phân tích, sinh báo cáo
+### 6. Đánh giá, phân tích & kiểm thử
 
 ```bash
-python src/evaluate.py                  # bảng P/R/F1 theo method × dataset
+python src/evaluate.py --ci             # bảng P/R/F1 + Bootstrap CI 95%
+python src/eval_validator.py            # đánh giá định lượng bộ Validator
 python src/analyze.py                   # report/results.json + report/figures/*.png
+python -m unittest discover -s tests -v # chạy bộ kiểm thử tự động (24 tests)
 
 # (tuỳ chọn) sinh lại slide theo template HUST (report/build/template_hust.pptx)
 pip install python-pptx
@@ -150,7 +152,43 @@ node make_report.js                     # -> report/BaoCao_TrichRutThongTin_HoaD
 > Slide dùng template HUST khổ 4:3: giữ trang bìa và trang cảm ơn của template, các slide nội dung dùng layout
 > có dải đỏ + logo Bách Khoa. Tiêu đề dùng font Lato của template (máy chưa cài sẽ tự thay font khác).
 
-### 7. Xem cơ sở dữ liệu
+### 7. Khởi chạy và sử dụng Web UI
+
+#### Chuẩn bị theo chế độ muốn dùng
+
+- **Demo mẫu có sẵn (dry-run) / Regex Baseline:** chạy được ngay với `invoices.db` trong repo, không cần API key hay Ollama.
+- **DeepSeek (`deepseek-fs`, `deepseek-zs`) hoặc DeepSeek Vision OCR:** điền `DEEPSEEK_API_KEY` trong `.env` (tuỳ chọn đặt thêm `DEEPSEEK_URL`, `DEEPSEEK_MODEL`, `DEEPSEEK_OCR_MODEL`).
+- **Gemini Vision OCR (mặc định khi tải ảnh hoá đơn):** điền `GEMINI_API_KEY` trong `.env` (tuỳ chọn `GEMINI_OCR_MODEL`, mặc định `gemini-3.5-flash-lite`).
+- **Qwen2.5-3B cục bộ (hoặc dùng nhánh Fallback `API → Qwen-3B → Regex`):** cài [Ollama](https://ollama.com), chạy nền `ollama serve` và tải sẵn model:
+
+```bash
+ollama pull qwen2.5:3b
+```
+
+#### Khởi chạy server
+
+Từ thư mục gốc `ProjectNLP` (đã kích hoạt `.venv`), chạy:
+
+```bash
+python src/app.py --port 8000
+```
+
+Mở trình duyệt tại `http://127.0.0.1:8000` (server chỉ bind `127.0.0.1`, kiểm tra `Origin` nội bộ và giới hạn kích thước request 5 MB).
+
+#### Các chức năng chính trên giao diện
+
+1. **Tab 1 – Trích rút tài liệu mới:**
+   - Dán văn bản OCR, tải file `.txt`, hoặc tải ảnh (`.jpg`, `.jpeg`, `.png`, `.webp`) để nhận dạng chữ qua Vision API (`Gemini Vision` hoặc `DeepSeek Vision`).
+   - Có thể chọn mẫu từ tập kiểm thử ở mục **Demo mẫu test (dry-run an toàn)**; chế độ này chỉ chạy thử và không ghi đè dữ liệu benchmark trong `extractions`.
+   - Chọn chạy **Đơn lẻ** (`deepseek-fs`, `deepseek-zs`, `qwen2.5-3b`, `regex`) hoặc **So sánh API vs Local** (`deepseek-fs` song song với `qwen2.5-3b`), kèm tuỳ chọn **Fallback tự động** và **Tự sửa JSON lỗi (tối đa 1 lần)**.
+   - Kiểm tra nhãn trạng thái từ Validator 3 tầng (`VALID` / `WARNING` / `INVALID`), chỉnh sửa tay các trường (**Human-in-the-loop**) và lưu vào `invoices.db` với `split = 'user'`.
+2. **Tab 2 – Tra cứu & Quản lý CSDL:**
+   - Lọc theo tên cửa hàng (`seller`), `dataset` (`custom`, `sroie`, `mcocr`), `method`, trạng thái kiểm tra, tiền tệ (`VND`, `MYR`, `UNKNOWN`), khoảng ngày và khoảng tổng tiền.
+   - Xem thống kê tổng tiền tách riêng theo từng loại `currency`, phân trang (`20` / `50` / `100` dòng/trang) và xuất toàn bộ kết quả khớp bộ lọc ra **JSON** hoặc **CSV**.
+
+> **Lưu ý:** Hàng đợi job bất đồng bộ (`/api/jobs/<id>`) lưu trên RAM nên trạng thái các tác vụ đang chạy sẽ mất nếu tắt server; các bản ghi đã lưu vào `invoices.db` vẫn được bảo toàn.
+
+### 8. Xem cơ sở dữ liệu
 
 `invoices.db` mở được bằng extension **SQLite Viewer** (VS Code) hoặc **DB Browser for SQLite**:
 
@@ -175,21 +213,28 @@ WHERE e.method = 'deepseek-fs' AND d.dataset = 'mcocr' LIMIT 10;
 | `UnicodeEncodeError: 'charmap'` khi in tiếng Việt trên Windows | Đặt `PYTHONIOENCODING=utf-8` trước lệnh. |
 | Lỗi 429 / mạng chập chờn khi gọi API | Code tự thử lại; nếu vẫn dừng, chạy lại cùng lệnh (cache sẽ tiếp tục). |
 | Qwen-3B rất chậm | Bình thường trên CPU (~20–30 s/hoá đơn). Dùng `--limit` để thử, hoặc chạy 7B trên Colab. |
+| Web UI báo thiếu API key hoặc không nối được Ollama | Kiểm tra file `.env` (điền `DEEPSEEK_API_KEY` / `GEMINI_API_KEY` thật, không để `sk-...`) và chắc chắn `ollama serve` đang chạy nếu dùng `qwen2.5-3b`. |
 
 ## Cấu trúc thư mục
 
 ```
 ProjectNLP/
 ├── src/
+│   ├── app.py, web/            # Web UI tinh gọn (127.0.0.1, Job polling, Human-in-the-loop)
+│   ├── validator.py            # lõi kiểm tra dữ liệu 3 tầng thuần Python
+│   ├── service.py              # orchestrator + Fallback Chain + Repair Retry
+│   ├── eval_validator.py       # đánh giá Precision/Recall/FAR của Validator
+│   ├── backfill_normalized.py  # backfill date_iso, total_num, currency
 │   ├── download_data.py        # tải dataset từ Kaggle
 │   ├── load_data.py            # đọc SROIE/MC-OCR → JSONL + SQLite
 │   ├── schema.py               # JSON Schema + kiểm tra đầu ra
 │   ├── normalize.py            # chuẩn hoá ngày / tiền / chuỗi
-│   ├── db.py                   # SQLite
+│   ├── db.py                   # SQLite (WAL + user_version + extraction_errors)
 │   ├── extractors/regex_baseline.py, llm.py
-│   ├── run_experiment.py       # chạy 1 method (có cache)
+│   ├── run_experiment.py       # chạy 1 method (mặc định --no-fallback --no-repair)
 │   ├── export_for_colab.py, import_colab_results.py
 │   └── evaluate.py, analyze.py
+├── tests/                      # bộ kiểm thử tự động (unittest)
 ├── colab/                      # notebook OCR (VietOCR) và Qwen-7B
 ├── data/processed/             # dữ liệu đã chuẩn hoá (JSONL)
 ├── data/raw/mcocr/mcocr_ocr.jsonl   # text OCR MC-OCR tự sinh
